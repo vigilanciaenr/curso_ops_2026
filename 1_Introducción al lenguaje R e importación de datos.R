@@ -37,7 +37,7 @@ install.packages(c("rio", "here", "tidyverse", "pacman"))
 
 
 
-# 2. Cargar (cada vez que se abre R o se reinicia la sesión)
+#  Cargar (cada vez que se abre R o se reinicia la sesión)
 library(rio)        # para importar (y exportar) datos
 library(here)       # para construir rutas relativas
 library(tidyverse)  # para manejo de datos y visualización
@@ -48,7 +48,7 @@ library(tidyverse)  # para manejo de datos y visualización
 pacman::p_load(
   rio,          # para importar (y exportar) datos
   here,         # para construir rutas relativas a los archivos
-  tidyverse,   # para manejo de datos y visualización
+  tidyverse   # para manejo de datos y visualización
 )
 
 
@@ -94,8 +94,7 @@ list.files(here("data"))   # ¿qué archivos hay en la carpeta data?
 # El operador de asignación <- guarda los datos como un objeto con un nombre
 # (en este caso, ChCongenito), que aparece en el panel Environment.
 
-ChCongenito <- import(here("data", "ChCongenito_curso.csv"))
-
+ChCongenito_curso <- import(here("data", "ChCongenito_curso.csv"))
 
 
 
@@ -225,22 +224,22 @@ pacman::p_load(
 
 # 3. Primera mirada: el tamaño y la forma de la base -----------------------
 
-View(ChCongenito)    # abre la base como una planilla, para recorrerla
+View(ChCongenito_curso)    # abre la base como una planilla, para recorrerla
 
-dim(ChCongenito)     # cantidad de filas y columnas (en ese orden)
-nrow(ChCongenito)    # solo filas (cada fila suele ser un caso o registro)
-ncol(ChCongenito)    # solo columnas (cada columna es una variable)
+dim(ChCongenito_curso)     # cantidad de filas y columnas (en ese orden)
+nrow(ChCongenito_curso)    # solo filas (cada fila suele ser un caso o registro)
+ncol(ChCongenito_curso)    # solo columnas (cada columna es una variable)
 
-names(ChCongenito)   # los nombres de todas las columnas
+names(ChCongenito_curso)   # los nombres de todas las columnas
 
-head(ChCongenito)    # las primeras 6 filas
-tail(ChCongenito)    # las últimas 6 filas
+head(ChCongenito_curso)    # las primeras 6 filas
+tail(ChCongenito_curso)    # las últimas 6 filas
 
-unique(ChCongenito$`Grupo etario diagnóstico`)  # valores únicos por columna
+unique(ChCongenito_curso$`Grupo etario diagnóstico`)  # valores únicos por columna
 
 # 4. Estructura: ¿qué tipo de dato tiene cada columna? ---------------------
 
-glimpse(ChCongenito)   #  muestra cada columna con su tipo y sus primeros valores.
+glimpse(ChCongenito_curso)   #  muestra cada columna con su tipo y sus primeros valores.
 
 
 # Los tipos más comunes que van a aparecer:
@@ -257,7 +256,7 @@ glimpse(ChCongenito)   #  muestra cada columna con su tipo y sus primeros valore
 #   - ¿Las fechas se reconocieron como <date> o quedaron como texto?
 
 # Para ver el tipo de una sola columna:
-class(ChCongenito$`Fecha Apertura`)
+class(ChCongenito_curso$`Fecha Apertura`)
 
 
 
@@ -269,7 +268,7 @@ class(ChCongenito$`Fecha Apertura`)
 # cantidad de faltantes, porcentaje de completitud y un mini histograma
 # para las variables numéricas.
 
-skim(ChCongenito)
+skim(ChCongenito_curso)
 
 
 # Por qué n_missing da 0 y empty no
@@ -289,13 +288,13 @@ skim(ChCongenito)
 #  ver como aparecen los datos faltantes: "NS/NC", "Sin dato", "s/d", "-", 99, 
 # 999, o una celda vacía ("")
 
-ChCongenito <- import(here("data", "ChCongenito_curso.csv"),
+ChCongenito_curso <- import(here("data", "ChCongenito_curso.csv"),
                       na.strings = c("", "NA"))
 
 
 # Volvemos a chequear
 
-skim(ChCongenito)
+skim(ChCongenito_curso)
 
 
 # 6. Variables categóricas: ¿qué valores aparecen? -------------------------
@@ -305,13 +304,13 @@ skim(ChCongenito)
 # "Mendoza", "mendoza" y "MENDOZA" como si fueran tres provincias.
 
 # Con tidyverse:
- ChCongenito |> count(`Departamento Residencia`)
+ ChCongenito_curso |> count(`Departamento Residencia`)
 
 # Con janitor (agrega el porcentaje):
-ChCongenito |> tabyl(Técnica)
+ChCongenito_curso |> tabyl(Técnica)
 
 # Para ver los valores únicos de una columna:
-unique(ChCongenito$Técnica)
+unique(ChCongenito_curso$Técnica)
 
 
 
@@ -320,28 +319,227 @@ unique(ChCongenito$Técnica)
 # En R, un dato faltante se representa como NA ("Not Available").
 
 # ¿Cuántos NA hay en total?
-sum(is.na(ChCongenito))
+sum(is.na(ChCongenito_curso))
 
 # ¿Cuántos NA hay en cada columna?
-colSums(is.na(ChCongenito))
+colSums(is.na(ChCongenito_curso))
 
 
 # ¿Qué porcentaje de cada columna falta? (ordenado de mayor a menor)
-sort(colMeans(is.na(ChCongenito)) * 100, decreasing = TRUE)
+sort(colMeans(is.na(ChCongenito_curso)) * 100, decreasing = TRUE)
 
 # ¿Cuántas filas están completas, sin ningún NA?
-sum(complete.cases(ChCongenito))
+sum(complete.cases(ChCongenito_curso))
 
 
 # --- Visualizar los faltantes (paquete naniar) ---
 
-library(naniar)
+
 
 # Gráfico con la cantidad de faltantes por variable:
-gg_miss_var(ChCongenito)
+gg_miss_var(ChCongenito_curso)
 
 
 
+# =============================================================================
+#  8. EJERCITACIÓN: filter, select, arrange y mutate (dplyr)
+
+# =============================================================================
+# Antes de empezar: chequeá con glimpse() que "Edad Diagnostico" sea numérica
+# (<dbl> o <int>). Si es <chr>, convertirla: mutate(`Edad Diagnostico` = as.numeric(`Edad Diagnostico`))
+
+# --- Los 4 verbos -------------------------------------------------------------
+#  filter()  -> se queda con FILAS que cumplen una condición
+#  select()  -> se queda con COLUMNAS
+#  arrange() -> ORDENA las filas
+#  mutate()  -> CREA o modifica columnas
+# El pipe %>%  (Ctrl + Shift + M) pasa el resultado de un paso al siguiente.
+
+
+
+
+# -------------------------------------------------------------------------
+# --- 8.1 filter() -------------------------------------------------------------
+ChCongenito_curso |> filter(`Edad Diagnostico` >= 4)
+
+# Ejercicio 1a: ¿cuántos casos tienen 4 años o más? (nrow o count)
+# Ejercicio 1b: mirá los valores con count(`Departamento Residencia`) y
+#               filtrá los casos de UN departamento.
+# Ejercicio 1c: combiná dos condiciones con & (y) o | (o).
+#               Ej.: edad >= 4 Y un departamento puntual.
+
+
+# --- Ejercicio 1: filter() ----------------------------------------------------
+# 1a) Casos con 50 años o más
+ChCongenito_curso %>%  filter(`Edad Diagnostico` >= 4) |> nrow()
+# # o bien:
+ChCongenito_curso %>%  filter(`Edad Diagnostico` >= 4) |> count()
+# Nota: filter() descarta las filas donde la edad es NA.
+
+# 1b) Casos de un departamento (reemplazar "..." por un valor que aparezca en count())
+ChCongenito_curso %>%  count(`Departamento Residencia`)
+ChCongenito_curso %>%  filter(`Departamento Residencia` == "Capital")
+
+# 1c) Dos condiciones: edad >= 50 Y un departamento
+ChCongenito_curso %>%  filter(`Edad Diagnostico` >= 4 & `Departamento Residencia` == "Capital")
+# # con | (o): cualquiera de las dos condiciones
+ ChCongenito_curso %>% 
+   filter(`Edad Diagnostico` >= 4 | `Departamento Residencia` == "Capital")
+
+ 
+ 
+ 
+# ------------------------------------------------------------------------------
+# --- 8.2 select() -------------------------------------------------------------
+ChCongenito_curso %>% 
+  select(`Fecha Apertura`, `Departamento Residencia`, `Edad Diagnostico`, Técnica)
+
+# Ejercicio 2a: guardá esa selección en un objeto llamado base_reducida.
+# Ejercicio 2b: descartá una columna con el signo menos: select(-Tratamiento)
+# Ejercicio 2c: seleccioná todas las columnas de fecha: select(starts_with("Fecha"))
+
+
+ # --- Ejercicio 2: select() ----------------------------------------------------
+ # 2a) Guardar la selección en un objeto
+ base_reducida <- ChCongenito_curso %>% 
+    select(`Fecha Apertura`, `Departamento Residencia`, `Edad Diagnostico`, Técnica)
+ 
+ # 2b) Descartar una columna
+ 
+ ChCongenito_curso  %>%  select(-Tratamiento)
+ 
+ # 2c) Todas las columnas que empiezan con "Fecha"
+ 
+ ChCongenito_curso %>%  select(starts_with("Fecha"))
+ 
+ 
+
+# -------------------------------------------------------------------------
+ # --- 8.3 arrange() ------------------------------------------------------------
+ChCongenito_curso %>%  arrange(`Edad Diagnostico`)         # de menor a mayor
+ChCongenito_curso %>% arrange(desc(`Edad Diagnostico`))   # de mayor a menor
+
+# Ejercicio 3a: ¿cuál es la edad del caso más joven y del más grande?
+# Ejercicio 3b: ordená por departamento (A-Z) y, dentro de cada uno, por edad
+#               descendente: arrange(`Departamento Residencia`, desc(`Edad Diagnostico`))
+
+# --- Ejercicio 3: arrange() ---------------------------------------------------
+# 3a) Edad del caso más joven y del más grande
+
+ChCongenito_curso %>%  arrange(`Edad Diagnostico`) |> head(1)         # más joven
+
+ChCongenito_curso %>%  arrange(desc(`Edad Diagnostico`)) |> head(1)   # más grande
+
+
+# # otra forma, en una sola tabla:
+
+ChCongenito_curso %>% summarise(minima = min(`Edad Diagnostico`, na.rm = TRUE),
+             maxima = max(`Edad Diagnostico`, na.rm = TRUE))
+
+# Nota: arrange() deja los NA al final, en orden ascendente y descendente.
+
+# 3b) Departamento A-Z y, dentro de cada uno, edad descendente
+
+ChCongenito_curso %>% arrange(`Departamento Residencia`, desc(`Edad Diagnostico`))
+
+
+
+
+# -------------------------------------------------------------------------
+# --- 8.4 mutate() -------------------------------------------------------------
+ChCongenito_curso %>%  mutate(mayor_50 = `Edad Diagnostico` >= 50)
+
+ChCongenito_curso %>% 
+  mutate(grupo_edad = case_when(
+    `Edad Diagnostico` < 18 ~ "menor de 18",
+    `Edad Diagnostico` < 60 ~ "18 a 59",
+    TRUE                    ~ "60 o más"))
+
+# Ejercicio 4a: creá edad_meses = `Edad Diagnostico` * 12
+
+# Ejercicio 4b: contá cuántos casos hay en cada grupo_edad (count o tabyl).
+
+# --- Ejercicio 4: mutate() ----------------------------------------------------
+# 4a) Edad en meses
+
+ ChCongenito_curso %>%  mutate(edad_meses = `Edad Diagnostico` * 12) #¿Qué problema tengo? Los valores de 0 no estan siendo considerados
+
+# 4b) Casos por grupo de edad (hay que GUARDAR el mutate para poder usarlo)
+
+base_grupos <- ChCongenito_curso %>% mutate(grupo_edad = case_when(is.na(`Edad Diagnostico`) ~ NA_character_, #se excluyen NA
+     `Edad Diagnostico` < 1 ~ "menor de 1",
+     `Edad Diagnostico` < 4 ~ "1 a 3",
+     TRUE                    ~ "4 o más"))
+
+
+
+base_grupos %>%  count(grupo_edad)
+base_grupos %>%  tabyl(grupo_edad)      # con porcentaje
+
+
+
+
+# -------------------------------------------------------------------------
+# --- 8.5 Ejercicio integrador -------------------------------------------------
+# En UN solo pipe y guardando el resultado en base_final:
+#   1. filtrá los casos con edad >= 1
+#   2. seleccioná fecha de apertura, departamento, edad y técnica
+#   3. creá la columna grupo_edad
+#   4. ordená por edad descendente
+# Pista: base_final <- ChCongenito_curso %>%  filter(...) %>%  select(...) %>%  ...
+
+
+# --- Ejercicio integrador -----------------------------------------------------
+
+
+base_final <- ChCongenito_curso %>% 
+  filter(`Edad Diagnostico` >= 1) %>% 
+  select(`Fecha Apertura`, `Departamento Residencia`, `Edad Diagnostico`, Técnica) %>% 
+  mutate(grupo_edad = case_when(
+    `Edad Diagnostico` < 4 ~ "1 a 3",
+    TRUE                   ~ "4 o más")) %>% 
+  arrange(desc(`Edad Diagnostico`))
+
+# Orden importante: select() va ANTES de mutate() y arrange(), así que sólo
+# se pueden usar las columnas que se hayan conservado.
+
+
+
+
+
+
+
+# =============================================================================
+#  9. CONECTAR RSTUDIO CON GIT Y GITHUB
+# =============================================================================
+
+# 9.1 Verificar que RStudio encuentra git (en la Consola o Terminal):
+#     git --version
+#     Si falla: Tools > Global Options > Git/SVN y buscar el ejecutable de git.
+
+# 9.2 Presentarse ante git (UNA VEZ por computadora).
+#     El mail tiene que ser el mismo de la cuenta de GitHub.
+usethis::use_git_config(user.name  = "Nombre Apellido",
+                        user.email = "tu_mail@ejemplo.com")
+
+# 9.3 Token de acceso (GitHub ya no acepta la contraseña).
+usethis::create_github_token()   # se abre GitHub: tildar "repo" y "user:email",
+# generar el token y COPIARLO
+gitcreds::gitcreds_set()         # pegar el token en la consola
+
+# 9.4 Conectar el proyecto
+#   Camino A (el repo ya existe en GitHub):
+#     File > New Project > Version Control > Git > pegar la URL > Create Project
+#   Camino B (el proyecto ya existe en tu compu):
+usethis::use_git()      # crea el repo local y hace el primer commit
+usethis::use_github()   # crea el repo en GitHub y sube todo (push)
+
+# 9.5 Ciclo de trabajo diario (pestaña Git, arriba a la derecha):
+#   1. Pull   -> traer los cambios del remoto (siempre antes de empezar)
+#   2. Stage  -> tildar los archivos a guardar
+#   3. Commit -> escribir un mensaje claro
+#   4. Push   -> subir a GitHub
+#   Si el push falla con "rejected": hacer pull y volver a intentar.
 
 
 
