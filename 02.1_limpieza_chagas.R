@@ -413,8 +413,8 @@ pruebas_emb |> count(tecnica, determinacion)
 # Creamos una columna nueva y dejamos "resultado" sin tocar.
 pruebas_cg <- pruebas_cg |>
   mutate(resultado_simple = case_when(
-    resultado %in% c("Positivo", "Detectable")    ~ "Positivo",
-    resultado %in% c("Negativo", "No detectable") ~ "Negativo",
+    resultado %in% c("Positivo", "Detectable", "Reactivo")    ~ "Positivo",
+    resultado %in% c("Negativo", "No detectable", "No reactivo") ~ "Negativo",
     resultado == "Ausencia"                       ~ "Negativo",       # ⚠️ a confirmar
     resultado == "Indeterminado"                  ~ "Indeterminado",  # ⚠️ a decidir
     is.na(resultado)                              ~ NA_character_,
@@ -426,10 +426,10 @@ pruebas_cg <- pruebas_cg |>
 # "REVISAR": decidí a qué categoría van y agregalos acá.
 pruebas_emb <- pruebas_emb |>
   mutate(resultado_simple = case_when(
-    resultado %in% c("Positivo", "Detectable")    ~ "Positivo",
-    resultado %in% c("Negativo", "No detectable") ~ "Negativo",
+    resultado %in% c("Positivo", "Detectable", "Reactivo")    ~ "Positivo",
+    resultado %in% c("Negativo", "No detectable", "No reactivo") ~ "Negativo",
     resultado == "Ausencia"                       ~ "Negativo",       # ⚠️ a confirmar
-    resultado == "Indeterminado"                  ~ "Indeterminado",  # ⚠️ a decidir
+    resultado %in% c("Indeterminado", "En estudio")                  ~ "Indeterminado",  # ⚠️ a decidir
     is.na(resultado)                              ~ NA_character_,
     TRUE                                          ~ "REVISAR"         # valores nuevos
   ))
@@ -768,3 +768,137 @@ ChEmbarazadas_caso |>
   summarise(across(all_of(cols_caso_emb), ~ mean(!is.na(.x)))) |>
   pivot_longer(everything(), names_to = "variable", values_to = "pct_completo") |>
   arrange(pct_completo)
+
+
+
+# -------------------------------------------------------------------------
+# 8. Clasificación de casos (embarazadas) ----------------------------------
+# -------------------------------------------------------------------------
+#
+# Partimos de la tabla ancha (una fila por caso) y guardamos la
+# clasificación en una tabla NUEVA (clas_emb). ChEmbarazadas_caso no se
+# modifica: queda con los datos crudos para revisar cualquier caso.
+#
+# CRITERIO
+#   - Confirmado : algún método directo positivo, o
+#                  dos o más grupos de serología distintos positivos
+#   - Descartado : dos o más grupos de serología distintos negativos
+#   - Sin laboratorio : el caso no tiene ninguna prueba
+#   - A revisar  : todo lo demás (una sola serología, sin resultado, etc.)
+#
+# Se cuentan GRUPOS de serología, no técnicas: ELISA + QL positivos son el
+# mismo grupo (serología 2) y cuentan como UNA serología positiva.
+
+
+# 8.1 Grupos de técnicas --------------------------------------------------
+# Usan los nombres cortos de la sección 5.3 (los que quedaron en las columnas
+# de la tabla ancha: m1_ELISA, m2_HAI...). Si cambia el criterio o aparece
+# una técnica nueva, se edita SOLO acá.
+grupo_directo <- c("PCR", "MH", "Microstrout", "Micrometodo", "GotaFresca")
+grupo_sero1   <- c("HAI")
+grupo_sero2   <- c("ELISA", "QL", "ECLIA")
+grupo_sero3   <- c("IFI")
+
+
+# 8.2 Control: ¿alguna técnica quedó sin grupo? ---------------------------
+# sub("^m\\d+_", "", ...) borra el prefijo m1_, m2_... y deja la técnica.
+# setdiff() muestra las técnicas de la tabla que no están en ningún grupo.
+# Tiene que dar vacío: si aparece algo, esos resultados NO se cuentan.
+todas_las_tecnicas <- c(grupo_directo, grupo_sero1, grupo_sero2, grupo_sero3)
+setdiff(unique(sub("^m\\d+_", "", cols_tecnica_emb)), todas_las_tecnicas)
+
+# Qué columnas toma cada grupo (para mirar)
+ChCongenito_caso |> select(ends_with(paste0("_", grupo_directo))) |> names()
+
+ChEmbarazadas_caso |> select(ends_with(paste0("_", grupo_sero1)))   |> names()
+ChEmbarazadas_caso |> select(ends_with(paste0("_", grupo_sero2)))   |> names()
+ChEmbarazadas_caso |> select(ends_with(paste0("_", grupo_sero3)))   |> names()
+
+
+# 8.3 Clasificación ---------------------------------------------------------
+# PASO 1. Una columna por grupo con su resultado en el caso.
+#   paste0("_", grupo_sero2) -> c("_ELISA", "_QL", "_ECLIA")
+#   ends_with(...)           -> todas las columnas de esas técnicas, en
+#                               todas las muestras (m1_ELISA, m2_QL...)
+#   if_any(...)              -> ¿ALGUNA de esas columnas cumple la condición?
+#   !is.na(.x) &             -> para que las celdas vacías den FALSE y no NA
+#   str_detect()             -> en vez de ==, por las celdas unidas con ";"
+#                               (por ej. "Negativo;Positivo")
+#   El orden importa: si el grupo tiene un positivo, queda "Positivo"
+#   aunque también tenga un negativo.
+#   Si un grupo no tiene columnas en la base (por ej. no hay IFI), if_any()
+#   da FALSE y el grupo queda NA.
+#
+# PASO 2. Contar cuántos grupos de serología dieron positivo y negativo.
+#   (sero1 %in% "Positivo") da TRUE/FALSE; al sumar, TRUE vale 1.
+#   Usamos %in% y no == porque con NA, == da NA y la suma entera da NA.
+#
+# PASO 3. Clasificar. El orden del case_when() es la jerarquía: se queda
+#   con la PRIMERA condición que se cumple.
+
+clas_emb <- ChEmbarazadas_caso |>
+  mutate(
+    # PASO 1 -------------------------------------------------------------
+    directo = case_when(
+      if_any(ends_with(paste0("_", grupo_directo)), ~ !is.na(.x) & str_detect(.x, "Positivo")) ~ "Positivo",
+      if_any(ends_with(paste0("_", grupo_directo)), ~ !is.na(.x) & str_detect(.x, "Negativo")) ~ "Negativo",
+      TRUE ~ NA_character_
+    ),
+    sero1 = case_when(
+      if_any(ends_with(paste0("_", grupo_sero1)), ~ !is.na(.x) & str_detect(.x, "Positivo")) ~ "Positivo",
+      if_any(ends_with(paste0("_", grupo_sero1)), ~ !is.na(.x) & str_detect(.x, "Negativo")) ~ "Negativo",
+      TRUE ~ NA_character_
+    ),
+    sero2 = case_when(
+      if_any(ends_with(paste0("_", grupo_sero2)), ~ !is.na(.x) & str_detect(.x, "Positivo")) ~ "Positivo",
+      if_any(ends_with(paste0("_", grupo_sero2)), ~ !is.na(.x) & str_detect(.x, "Negativo")) ~ "Negativo",
+      TRUE ~ NA_character_
+    ),
+    sero3 = case_when(
+      if_any(ends_with(paste0("_", grupo_sero3)), ~ !is.na(.x) & str_detect(.x, "Positivo")) ~ "Positivo",
+      if_any(ends_with(paste0("_", grupo_sero3)), ~ !is.na(.x) & str_detect(.x, "Negativo")) ~ "Negativo",
+      TRUE ~ NA_character_
+    ),
+    
+    # PASO 2 -------------------------------------------------------------
+    n_sero_pos = (sero1 %in% "Positivo") + (sero2 %in% "Positivo") + (sero3 %in% "Positivo"),
+    n_sero_neg = (sero1 %in% "Negativo") + (sero2 %in% "Negativo") + (sero3 %in% "Negativo"),
+    
+    # PASO 3 -------------------------------------------------------------
+    clasificacion = case_when(
+      directo %in% "Positivo" ~ "Confirmado",
+      n_sero_pos >= 2         ~ "Confirmado",
+      n_sero_neg >= 2         ~ "Descartado",
+      n_pruebas == 0          ~ "Sin laboratorio",
+      TRUE                    ~ "A revisar"
+    )
+  ) |>
+  # Nos quedamos solo con el id y las columnas de la clasificación
+  select(id_evento_caso, n_pruebas, directo, sero1, sero2, sero3,
+         n_sero_pos, n_sero_neg, clasificacion)
+
+
+# 8.4 Resultados y controles ----------------------------------------------
+
+# Una fila por caso: tiene que dar lo mismo que nrow(ChEmbarazadas_caso)
+nrow(clas_emb)
+
+# Conteo final
+clas_emb |> count(clasificacion)
+
+# Qué combinaciones de grupos aparecen y cómo se clasificó cada una.
+# Sirve para comprobar que la regla se aplicó como queríamos.
+clas_emb |> count(directo, sero1, sero2, sero3, clasificacion)
+
+# Mirar en detalle los casos "A revisar", con todos sus datos crudos:
+# left_join() les pega la tabla ancha por id_evento_caso.
+clas_emb |>
+  filter(clasificacion == "A revisar") |>
+  left_join(ChEmbarazadas_caso, by = c("id_evento_caso", "n_pruebas")) |>
+  View()
+
+
+# 8.5 Guardar (opcional)
+# write_csv(clas_emb, here("output", "ChEmbarazadas_clasificacion.csv"))
+
+
