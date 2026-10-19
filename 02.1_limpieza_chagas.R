@@ -1,6 +1,7 @@
 # =========================================================================
 # CHAGAS CONGÉNITO Y CHAGAS EN EMBARAZADAS
-# Limpieza, calidad y paso de multirregistro a una fila por id_evento_caso
+# Limpieza, calidad, paso de multirregistro a una fila por caso
+# y clasificación de los casos
 # =========================================================================
 #
 # ÍNDICE
@@ -11,12 +12,34 @@
 #   4. Completitud de las variables (tabla semáforo)
 #   5. Preparar la base multirregistro
 #   6. FUNCIÓN: de multirregistro a una fila por caso
-#   7. Uso y verificación de la función
+#   7. Aplicar la función y verificar
+#   8. Clasificación de casos (embarazadas)
+#   9. Clasificación de casos (congénito)
+#  10. Tabla final de clasificación
 #
-# En cada sección se trabaja primero con la base de CONGÉNITO y después con
-# la de EMBARAZADAS. Para distinguir los objetos usamos los sufijos:
-#   _cg  -> Chagas congénito
-#   _emb -> Chagas en embarazadas
+# LA IDEA
+#   - En cada sección se trabaja primero con la base de CONGÉNITO y después
+#     con la de EMBARAZADAS, con el mismo código.
+#     (En la clasificación el orden se invierte: embarazadas primero, porque
+#     es la regla más simple y congénito le suma la edad.)
+#   - Todos los objetos de este script llevan "_ch" (Chagas), así no se
+#     pisan con los de los scripts de sífilis (_sf) y VIH (_vih) si se
+#     corren en la misma sesión. Después de "_ch" va un sufijo con la base:
+#       _ch_cg  -> Chagas congénito
+#       _ch_emb -> Chagas en embarazadas
+#     Lo que vale para las dos bases lleva solo "_ch" (umbral_verde_ch,
+#     nombres_tecnica_ch, grupo_sero1_ch, reordenar_por_caso_ch...). Se
+#     define UNA sola vez: si hay que cambiar un criterio, se cambia ahí.
+#   - El proceso va en línea, siempre hacia adelante:
+#
+#     pruebas_ch_cg           ChCongenito_caso        clas_ch_cg
+#     pruebas_ch_emb    ->    ChEmbarazadas_caso  ->  clas_ch_emb  ->  tabla final
+#     (una fila por           (una fila por caso,     (una fila por
+#      prueba)                 un bloque por muestra)  caso, solo la
+#                                                      clasificación)
+#
+#   - La tabla por caso guarda el DATO crudo. La clasificación va en otra
+#     tabla, así no se mezcla el dato con la DECISIÓN que tomamos sobre él.
 #
 # VOCABULARIO QUE USAMOS EN ESTE SCRIPT
 #   - Caso    : cada id_evento_caso (una notificación de una persona para un
@@ -35,13 +58,14 @@
 # 0. Librerías -------------------------------------------------------------
 # -------------------------------------------------------------------------
 
+# p_load() carga cada paquete y, si no está instalado, lo instala.
 pacman::p_load(
   rio,          # importar datos
   here,         # rutas relativas al proyecto
-  tidyverse,    # manejo de datos y visualización
-  lubridate,    # fechas
+  tidyverse,    # manejo de datos (dplyr, tidyr, stringr...) y gráficos
+  lubridate,    # fechas (ya viene con tidyverse; lo dejamos a la vista)
   skimr,        # resumen completo de una base
-  janitor,      # limpiar nombres, tablas de frecuencia, duplicados
+  janitor,      # limpiar nombres de columnas
   naniar,       # visualizar datos faltantes
   gt            # tablas con formato
 )
@@ -52,15 +76,18 @@ pacman::p_load(
 # 1. Importación de los datos ----------------------------------------------
 # -------------------------------------------------------------------------
 
-# Listamos los archivos de la carpeta "data" cuyo nombre contiene "Ch".
-#   pattern = "Ch"    -> solo los archivos que tienen "Ch" en el nombre
+# Listamos los archivos de la carpeta "data" cuyo nombre EMPIEZA con "Ch".
+#   pattern = "^Ch"   -> el ^ marca el comienzo del nombre. Sin él, entraría
+#                        cualquier archivo que tenga "Ch" en algún lugar.
 #   full.names = TRUE -> con la ruta completa, para poder abrirlos
-archivos_chagas <- list.files(here("data"), pattern = "Ch", full.names = TRUE)
+archivos_chagas <- list.files(here("data"), pattern = "^Ch", full.names = TRUE)
 
 archivos_chagas   # control: tienen que aparecer los dos archivos
 
-# Importamos todos a la vez. Cada archivo queda en el Environment como un
-# objeto con el nombre del archivo (sin la extensión).
+# Importamos todos a la vez. import_list() devuelve una lista con una base
+# por archivo, y list2env() saca cada base de la lista al Environment, con
+# el nombre del archivo (sin la extensión):
+#   ChCongenito_curso y ChEmbarazadas_curso
 # Precaución: los nombres de archivo no deben tener espacios ni empezar con
 # un número, porque se usan como nombres de objeto.
 import_list(archivos_chagas, na.strings = c("", "NA")) |>
@@ -72,15 +99,17 @@ import_list(archivos_chagas, na.strings = c("", "NA")) |>
 # 2. Exploración inicial ---------------------------------------------------
 # -------------------------------------------------------------------------
 
-# Cantidad de faltantes por variable, en cada base
-gg_miss_var(ChCongenito_curso)
-gg_miss_var(ChEmbarazadas_curso)
+# Una mirada general: columnas, tipo de cada una y primeros valores
+glimpse(ChCongenito_curso)
+glimpse(ChEmbarazadas_curso)
 
-
-# Resumen completo: tipo de cada variable, faltantes, valores
+# Resumen completo de cada variable (faltantes, valores únicos, rangos)
 skim(ChCongenito_curso)
 skim(ChEmbarazadas_curso)
 
+# Cantidad de faltantes por variable, en un gráfico
+gg_miss_var(ChCongenito_curso)
+gg_miss_var(ChEmbarazadas_curso)
 
 
 
@@ -92,6 +121,7 @@ skim(ChEmbarazadas_curso)
 
 # Los nombres con espacios obligan a escribirlos entre ` `, lo que facilita
 # errores. clean_names() los pasa a minúscula, sin tildes y con "_".
+# Por ejemplo: "Resultado" -> "resultado", "Técnica" -> "tecnica".
 
 names(ChCongenito_curso)
 
@@ -104,11 +134,8 @@ ChCongenito_curso |>
 names(ChCongenito_curso)   # ...los nombres siguen igual
 
 # ...para que el cambio quede, hay que asignarlo con <-
-ChCongenito_curso <- ChCongenito_curso |>
-  clean_names()
-
-ChEmbarazadas_curso <- ChEmbarazadas_curso |>
-  clean_names()
+ChCongenito_curso   <- ChCongenito_curso   |> clean_names()
+ChEmbarazadas_curso <- ChEmbarazadas_curso |> clean_names()
 
 names(ChCongenito_curso)     # ahora sí cambiaron
 names(ChEmbarazadas_curso)
@@ -116,50 +143,46 @@ names(ChEmbarazadas_curso)
 
 # 3.2 Fechas --------------------------------------------------------------
 
-# ¿En qué formato están?
-ChCongenito_curso |>
-  select(starts_with("fecha")) |>
-  sapply(class)
+# ¿De qué tipo son las columnas de fecha?
+# sapply() aplica class() a cada columna y devuelve el tipo de cada una.
+ChCongenito_curso   |> select(starts_with("fecha")) |> sapply(class)
+ChEmbarazadas_curso |> select(starts_with("fecha")) |> sapply(class)
 
-ChEmbarazadas_curso |>
-  select(starts_with("fecha")) |>
-  sapply(class)
-
-# Si son texto con formato dd/mm/aaaa, las convertimos a fecha.
-# ⚠️ Correr este paso UNA sola vez: si lo corrés de nuevo sobre columnas que
-# ya son Date, dmy() no las reconoce y las deja todas en NA. Si pasa,
-# volvé a correr desde la sección 1.
+# Convertimos a fecha solo las que son texto (dd/mm/aaaa) con dmy()
+# (day-month-year).
+#   across()               -> aplica la misma función a varias columnas
+#   starts_with("fecha")   -> las columnas cuyo nombre empieza con "fecha"
+#   & where(is.character)  -> ...y que además sean texto
+# where(is.character) evita pasarle dmy() a una columna que ya es fecha,
+# porque eso la dejaría toda en NA. Así el paso se puede correr más de una vez.
 ChCongenito_curso <- ChCongenito_curso |>
-  mutate(across(starts_with("fecha"), dmy))
-
+  mutate(across(starts_with("fecha") & where(is.character), dmy))
 
 ChEmbarazadas_curso <- ChEmbarazadas_curso |>
-  mutate(across(starts_with("fecha"), dmy))
+  mutate(across(starts_with("fecha") & where(is.character), dmy))
 
 # Verificamos que ahora sean de tipo Date
-ChCongenito_curso |>
-  select(starts_with("fecha")) |>
-  sapply(class)
-
-ChEmbarazadas_curso |>
-  select(starts_with("fecha")) |>
-  sapply(class)
+ChCongenito_curso   |> select(starts_with("fecha")) |> sapply(class)
+ChEmbarazadas_curso |> select(starts_with("fecha")) |> sapply(class)
 
 
 # 3.3 Errores de codificación de caracteres -------------------------------
 
-# Al importar, algunas letras con tilde quedaron como "¿"
+# Al importar, algunas letras con tilde quedaron como "¿".
+# str_replace_all(texto, "lo que busco", "con qué lo reemplazo")
+ChCongenito_curso |> count(grupo_etario_diagnostico)   # antes
+
 ChCongenito_curso <- ChCongenito_curso |>
   mutate(grupo_etario_diagnostico = grupo_etario_diagnostico |>
            str_replace_all("d¿as", "días") |>
            str_replace_all("a¿os", "años"))
-
 
 ChEmbarazadas_curso <- ChEmbarazadas_curso |>
   mutate(grupo_etario_diagnostico = grupo_etario_diagnostico |>
            str_replace_all("d¿as", "días") |>
            str_replace_all("a¿os", "años"))
 
+ChCongenito_curso |> count(grupo_etario_diagnostico)   # después
 
 
 
@@ -167,20 +190,23 @@ ChEmbarazadas_curso <- ChEmbarazadas_curso |>
 # 4. Completitud de las variables (tabla semáforo) -------------------------
 # -------------------------------------------------------------------------
 
-# OJO: estas bases son multirregistro (congénito: 391 filas, 167 casos). La
-# completitud se calcula sobre FILAS. Para las variables del caso (edad,
-# sexo...) conviene calcularla también sobre la tabla de una fila por caso
-# (sección 7.5), porque acá los casos con más pruebas pesan más.
+# OJO: estas bases son multirregistro (congénito: 391 filas, 167 casos).
+# Acá la completitud se calcula sobre FILAS, así que los casos con más
+# pruebas pesan más. Para las variables del caso (edad, sexo...) conviene
+# mirarla también en la tabla de una fila por caso (sección 7).
 
 # Umbrales del semáforo (ajustalos a tu criterio). Valen para las dos bases.
-umbral_verde    <- 0.95   # >= 95 %  -> verde
-umbral_amarillo <- 0.80   # 80-95 %  -> amarillo; < 80 % -> rojo
+umbral_verde_ch    <- 0.95   # >= 95 %  -> verde
+umbral_amarillo_ch <- 0.80   # 80-95 %  -> amarillo; < 80 % -> rojo
 
 
-# 4.1 CONGÉNITO: completitud por variable (NA, "" y espacios cuentan como faltante)
-completitud <- map_dfr(names(ChCongenito_curso), function(v) {
-  x     <- ChCongenito_curso[[v]]
-  x_chr <- str_trim(as.character(x))
+# 4.1 CONGÉNITO: completitud por variable ---------------------------------
+# map_dfr() recorre los nombres de las columnas, aplica la función a cada
+# una y junta los resultados en una tabla (una fila por variable).
+# Cuentan como faltante: NA, celdas vacías ("") y celdas con solo espacios.
+completitud_ch_cg <- map_dfr(names(ChCongenito_curso), function(v) {
+  x     <- ChCongenito_curso[[v]]               # la columna v
+  x_chr <- str_trim(as.character(x))            # como texto y sin espacios
   
   n_total  <- length(x)
   n_na     <- sum(is.na(x))
@@ -199,15 +225,18 @@ completitud <- map_dfr(names(ChCongenito_curso), function(v) {
 }) |>
   mutate(
     estado = case_when(
-      pct >= umbral_verde    ~ "🟢 Completo",
-      pct >= umbral_amarillo ~ "🟡 Parcial",
-      TRUE                   ~ "🔴 Crítico"
+      pct >= umbral_verde_ch    ~ "🟢 Completo",
+      pct >= umbral_amarillo_ch ~ "🟡 Parcial",
+      TRUE                      ~ "🔴 Crítico"
     )
   ) |>
   arrange(pct)   # las variables más incompletas arriba
 
-# 4.2 CONGÉNITO: tabla semáforo
-tabla_semaforo <- completitud |>
+
+# 4.2 CONGÉNITO: tabla semáforo -------------------------------------------
+# gt() convierte la tabla en una tabla con formato. Cada función que sigue
+# le agrega algo: título, nombres de columnas, formato de %, colores, nota.
+tabla_semaforo_ch_cg <- completitud_ch_cg |>
   gt() |>
   tab_header(
     title    = "Completitud del registro por variable",
@@ -227,29 +256,29 @@ tabla_semaforo <- completitud |>
   fmt_percent(columns = pct, decimals = 1) |>
   tab_style(
     style     = list(cell_fill(color = "#C6EFCE"), cell_text(color = "#006100")),
-    locations = cells_body(columns = c(pct, estado), rows = pct >= umbral_verde)
+    locations = cells_body(columns = c(pct, estado), rows = pct >= umbral_verde_ch)
   ) |>
   tab_style(
     style     = list(cell_fill(color = "#FFEB9C"), cell_text(color = "#9C5700")),
     locations = cells_body(columns = c(pct, estado),
-                           rows = pct >= umbral_amarillo & pct < umbral_verde)
+                           rows = pct >= umbral_amarillo_ch & pct < umbral_verde_ch)
   ) |>
   tab_style(
     style     = list(cell_fill(color = "#FFC7CE"), cell_text(color = "#9C0006")),
-    locations = cells_body(columns = c(pct, estado), rows = pct < umbral_amarillo)
+    locations = cells_body(columns = c(pct, estado), rows = pct < umbral_amarillo_ch)
   ) |>
   tab_source_note(
-    paste0("Criterio: verde ≥ ", umbral_verde * 100, "%, amarillo ≥ ",
-           umbral_amarillo * 100, "%, rojo < ", umbral_amarillo * 100,
+    paste0("Criterio: verde ≥ ", umbral_verde_ch * 100, "%, amarillo ≥ ",
+           umbral_amarillo_ch * 100, "%, rojo < ", umbral_amarillo_ch * 100,
            "%. Se consideran faltantes NA, celdas vacías y solo espacios.")
   )
 
-tabla_semaforo   # se muestra en el panel Viewer de RStudio
+tabla_semaforo_ch_cg   # se muestra en el panel Viewer de RStudio
 
 
-# 4.3 EMBARAZADAS: completitud por variable
+# 4.3 EMBARAZADAS: completitud por variable -------------------------------
 # Es el mismo código que en 4.1, cambiando la base y el nombre del resultado.
-completitud_emb <- map_dfr(names(ChEmbarazadas_curso), function(v) {
+completitud_ch_emb <- map_dfr(names(ChEmbarazadas_curso), function(v) {
   x     <- ChEmbarazadas_curso[[v]]
   x_chr <- str_trim(as.character(x))
   
@@ -270,15 +299,16 @@ completitud_emb <- map_dfr(names(ChEmbarazadas_curso), function(v) {
 }) |>
   mutate(
     estado = case_when(
-      pct >= umbral_verde    ~ "🟢 Completo",
-      pct >= umbral_amarillo ~ "🟡 Parcial",
-      TRUE                   ~ "🔴 Crítico"
+      pct >= umbral_verde_ch    ~ "🟢 Completo",
+      pct >= umbral_amarillo_ch ~ "🟡 Parcial",
+      TRUE                      ~ "🔴 Crítico"
     )
   ) |>
   arrange(pct)
 
-# 4.4 EMBARAZADAS: tabla semáforo (mismo formato que 4.2)
-tabla_semaforo_emb <- completitud_emb |>
+
+# 4.4 EMBARAZADAS: tabla semáforo (mismo formato que 4.2) -----------------
+tabla_semaforo_ch_emb <- completitud_ch_emb |>
   gt() |>
   tab_header(
     title    = "Completitud del registro por variable",
@@ -298,32 +328,32 @@ tabla_semaforo_emb <- completitud_emb |>
   fmt_percent(columns = pct, decimals = 1) |>
   tab_style(
     style     = list(cell_fill(color = "#C6EFCE"), cell_text(color = "#006100")),
-    locations = cells_body(columns = c(pct, estado), rows = pct >= umbral_verde)
+    locations = cells_body(columns = c(pct, estado), rows = pct >= umbral_verde_ch)
   ) |>
   tab_style(
     style     = list(cell_fill(color = "#FFEB9C"), cell_text(color = "#9C5700")),
     locations = cells_body(columns = c(pct, estado),
-                           rows = pct >= umbral_amarillo & pct < umbral_verde)
+                           rows = pct >= umbral_amarillo_ch & pct < umbral_verde_ch)
   ) |>
   tab_style(
     style     = list(cell_fill(color = "#FFC7CE"), cell_text(color = "#9C0006")),
-    locations = cells_body(columns = c(pct, estado), rows = pct < umbral_amarillo)
+    locations = cells_body(columns = c(pct, estado), rows = pct < umbral_amarillo_ch)
   ) |>
   tab_source_note(
-    paste0("Criterio: verde ≥ ", umbral_verde * 100, "%, amarillo ≥ ",
-           umbral_amarillo * 100, "%, rojo < ", umbral_amarillo * 100,
+    paste0("Criterio: verde ≥ ", umbral_verde_ch * 100, "%, amarillo ≥ ",
+           umbral_amarillo_ch * 100, "%, rojo < ", umbral_amarillo_ch * 100,
            "%. Se consideran faltantes NA, celdas vacías y solo espacios.")
   )
 
-tabla_semaforo_emb
+tabla_semaforo_ch_emb
 
 
-# 4.5 Exportar (opcional)
-# gtsave(tabla_semaforo, "semaforo_completitud_cg.html")
-# gtsave(tabla_semaforo_emb, "semaforo_completitud_emb.html")
-# gtsave(tabla_semaforo, "semaforo_completitud_cg.png")   # requiere webshot2
-# writexl::write_xlsx(list(congenito = completitud, embarazadas = completitud_emb),
-#                     "completitud.xlsx")                 # una hoja por base
+# 4.5 Exportar (opcional) -------------------------------------------------
+# gtsave(tabla_semaforo_ch_cg,  "semaforo_completitud_chagas_cg.html")
+# gtsave(tabla_semaforo_ch_emb, "semaforo_completitud_chagas_emb.html")
+# gtsave(tabla_semaforo_ch_cg,  "semaforo_completitud_chagas_cg.png")   # requiere webshot2
+# writexl::write_xlsx(list(congenito = completitud_ch_cg, embarazadas = completitud_ch_emb),
+#                     "completitud_chagas.xlsx")                          # una hoja por base
 
 
 
@@ -339,154 +369,172 @@ tabla_semaforo_emb
 # En esta sección NO cambiamos la estructura (sigue siendo una fila por
 # prueba) y NO tomamos decisiones de vigilancia. Solo dejamos la base prolija.
 
-# 5.1 Copia intacta de la base, para poder comparar siempre contra ella
-base_original_cg  <- ChCongenito_curso
-base_original_emb <- ChEmbarazadas_curso
+
+# 5.1 Copia intacta de cada base, para poder comparar siempre contra ella --
+base_original_ch_cg  <- ChCongenito_curso
+base_original_ch_emb <- ChEmbarazadas_curso
+
+nrow(base_original_ch_cg)                       # filas (pruebas)
+n_distinct(base_original_ch_cg$id_evento_caso)  # casos
+
+nrow(base_original_ch_emb)
+n_distinct(base_original_ch_emb$id_evento_caso)
 
 
 # 5.2 Duplicados exactos --------------------------------------------------
 # Filas idénticas en TODAS las columnas: son copias, no información nueva.
-n_duplicados_cg <- sum(duplicated(base_original_cg))
-n_duplicados_cg    # en congénito dio 0
+# duplicated() da TRUE en cada fila que repite a una anterior; sum() las cuenta.
+sum(duplicated(base_original_ch_cg))    # en congénito dio 0
+sum(duplicated(base_original_ch_emb))
 
-n_duplicados_emb <- sum(duplicated(base_original_emb))
-n_duplicados_emb
-
-pruebas_cg  <- base_original_cg  |> distinct()
-pruebas_emb <- base_original_emb |> distinct()
+# distinct() deja una sola copia de cada fila. A partir de acá trabajamos
+# con estas bases: pruebas_ch_cg y pruebas_ch_emb (una fila por prueba).
+pruebas_ch_cg  <- base_original_ch_cg  |> distinct()
+pruebas_ch_emb <- base_original_ch_emb |> distinct()
 
 
 # 5.3 Nombres cortos de técnica -------------------------------------------
 # Los nombres largos ("Hemoaglutinación Indirecta (HAI)") darían nombres de
 # columna imposibles de escribir. Creamos una columna nueva con un nombre
 # corto y dejamos la original sin tocar.
-# La misma lista sirve para las dos bases. Si en embarazadas aparece una
-# técnica que no está, agregala acá.
-nombres_tecnica <- c(
-  "PCR"                              = "PCR",
-  "ELISA"                            = "ELISA",
-  "Quimioluminiscencia"              = "QL",
-  "Hemoaglutinación Indirecta (HAI)" = "HAI",
-  "Microhematocrito"                 = "MH",
-  "Microstrout"                      = "Microstrout",
-  "Micrométodo"                      = "Micrometodo",
-  "Gota fresca"                      = "GotaFresca",
+#
+# El diccionario: un vector con nombres. A la izquierda, cómo aparece la
+# técnica en la base (tiene que coincidir EXACTO, con tildes y mayúsculas);
+# a la derecha, el nombre corto. Vale para las dos bases: si en alguna
+# aparece una técnica que no está, agregala acá.
+nombres_tecnica_ch <- c(
+  "PCR"                                 = "PCR",
+  "ELISA"                               = "ELISA",
+  "Quimioluminiscencia"                 = "QL",
+  "Hemoaglutinación Indirecta (HAI)"    = "HAI",
+  "Microhematocrito"                    = "MH",
+  "Microstrout"                         = "Microstrout",
+  "Micrométodo"                         = "Micrometodo",
+  "Gota fresca"                         = "GotaFresca",
   "InmunoFluorescencia Indirecta (IFI)" = "IFI",
-  "Electroquimioluminiscencia" = "ECLIA"
+  "Electroquimioluminiscencia"          = "ECLIA"
 )
 
-# nombres_tecnica[tecnica] busca el nombre corto de cada técnica.
-# Si una técnica no está en la lista, coalesce() deja el nombre original.
-pruebas_cg <- pruebas_cg |>
-  mutate(tecnica_corta = coalesce(unname(nombres_tecnica[as.character(tecnica)]), tecnica))
+# nombres_tecnica_ch[tecnica] busca cada técnica por su nombre y devuelve
+# el nombre corto. unname() le saca los nombres al resultado.
+# as.character() asegura que busque por el TEXTO: si tecnica fuera un
+# factor, R buscaría por posición (1, 2, 3...) y daría cualquier cosa.
+# Si una técnica no está en la lista, da NA, y coalesce() la reemplaza por
+# el nombre original (coalesce = "el primer valor que no sea NA").
+pruebas_ch_cg <- pruebas_ch_cg |>
+  mutate(tecnica_corta = coalesce(unname(nombres_tecnica_ch[as.character(tecnica)]), tecnica))
 
-pruebas_emb <- pruebas_emb |>
-  mutate(tecnica_corta = coalesce(unname(nombres_tecnica[as.character(tecnica)]), tecnica))
+pruebas_ch_emb <- pruebas_ch_emb |>
+  mutate(tecnica_corta = coalesce(unname(nombres_tecnica_ch[as.character(tecnica)]), tecnica))
 
-
-# Verificar la equivalencia: si en tecnica_corta ves un nombre largo, esa
-# técnica no está en la lista (o está escrita distinto, por ej. con "¿").
-pruebas_cg  |> count(tecnica, tecnica_corta)
-pruebas_emb |> count(tecnica, tecnica_corta)
-
-# Nota: cada técnica corresponde a una sola determinación
-# (ELISA/HAI/QL -> anticuerpos; MH/Microstrout/Micrométodo/Gota fresca ->
-# observación directa; PCR -> ADN). Por eso la determinación se puede
-# reconstruir a partir de la técnica. Verificalo en las dos bases.
-pruebas_cg  |> count(tecnica, determinacion)
-pruebas_emb |> count(tecnica, determinacion)
+## CONTROL ##
+# Si en tecnica_corta ves un nombre largo, esa técnica no está en la lista
+# (o está escrita distinto, por ejemplo con "¿").
+pruebas_ch_cg  |> count(tecnica, tecnica_corta)
+pruebas_ch_emb |> count(tecnica, tecnica_corta)
 
 
 # 5.4 Resultado simplificado ----------------------------------------------
 # Unificamos vocabularios distintos en Positivo / Negativo / Indeterminado.
 # Creamos una columna nueva y dejamos "resultado" sin tocar.
-pruebas_cg <- pruebas_cg |>
+# %in% pregunta "¿el valor está en esta lista?".
+pruebas_ch_cg <- pruebas_ch_cg |>
   mutate(resultado_simple = case_when(
-    resultado %in% c("Positivo", "Detectable", "Reactivo")    ~ "Positivo",
+    resultado %in% c("Positivo", "Detectable", "Reactivo")       ~ "Positivo",
     resultado %in% c("Negativo", "No detectable", "No reactivo") ~ "Negativo",
-    resultado == "Ausencia"                       ~ "Negativo",       # ⚠️ a confirmar
-    resultado == "Indeterminado"                  ~ "Indeterminado",  # ⚠️ a decidir
-    is.na(resultado)                              ~ NA_character_,
-    TRUE                                          ~ "REVISAR"         # valores nuevos
+    resultado == "Ausencia"                                      ~ "Negativo",       # ⚠️ a confirmar
+    resultado %in% c("Indeterminado", "En estudio")              ~ "Indeterminado",  # ⚠️ a decidir
+    is.na(resultado)                                             ~ NA_character_,
+    TRUE                                                         ~ "REVISAR"         # valores nuevos
   ))
 
 # En embarazadas usamos el mismo criterio. Si aparecen valores que no están
-# en la lista (por ej. "Reactivo" / "No reactivo"), van a quedar como
-# "REVISAR": decidí a qué categoría van y agregalos acá.
-pruebas_emb <- pruebas_emb |>
+# en la lista, van a quedar como "REVISAR": decidí a qué categoría van y
+# agregalos acá Y en congénito, para que las dos bases sigan iguales.
+pruebas_ch_emb <- pruebas_ch_emb |>
   mutate(resultado_simple = case_when(
-    resultado %in% c("Positivo", "Detectable", "Reactivo")    ~ "Positivo",
+    resultado %in% c("Positivo", "Detectable", "Reactivo")       ~ "Positivo",
     resultado %in% c("Negativo", "No detectable", "No reactivo") ~ "Negativo",
-    resultado == "Ausencia"                       ~ "Negativo",       # ⚠️ a confirmar
-    resultado %in% c("Indeterminado", "En estudio")                  ~ "Indeterminado",  # ⚠️ a decidir
-    is.na(resultado)                              ~ NA_character_,
-    TRUE                                          ~ "REVISAR"         # valores nuevos
+    resultado == "Ausencia"                                      ~ "Negativo",       # ⚠️ a confirmar
+    resultado %in% c("Indeterminado", "En estudio")              ~ "Indeterminado",  # ⚠️ a decidir
+    is.na(resultado)                                             ~ NA_character_,
+    TRUE                                                         ~ "REVISAR"         # valores nuevos
   ))
 
-# Verificar la recodificación, técnica por técnica
-pruebas_cg  |> count(tecnica_corta, resultado, resultado_simple)
-pruebas_emb |> count(tecnica_corta, resultado, resultado_simple)
+## CONTROL ##
+# Cada valor original y a qué grupo fue, técnica por técnica.
+pruebas_ch_cg  |> count(tecnica_corta, resultado, resultado_simple)
+pruebas_ch_emb |> count(tecnica_corta, resultado, resultado_simple)
 
 
 # 5.5 Variables del caso --------------------------------------------------
-# Son las que tienen un solo valor por caso (se repiten igual en todas sus
-# filas). Se le pasan a la función (sección 6).
+# Son las que tienen UN solo valor por caso (se repiten igual en todas sus
+# filas). Se le pasan a la función (sección 7).
 
 # ¿Cómo saber cuáles son? Para cada caso contamos cuántos valores distintos
 # tiene cada columna (n_distinct) y nos quedamos con el máximo.
 # Si el máximo es 1, la columna nunca cambia dentro de un caso: es del caso.
 # (n_distinct cuenta NA como un valor más: "dato" y NA en un mismo caso da 2.)
-pruebas_cg |>
+pruebas_ch_cg |>
   group_by(id_evento_caso) |>
   summarise(across(everything(), n_distinct)) |>
   summarise(across(-id_evento_caso, max)) |>
   pivot_longer(everything(), names_to = "variable", values_to = "max_valores_por_caso") |>
-  arrange(max_valores_por_caso) |> 
+  arrange(max_valores_por_caso) |>
   View()
 
-pruebas_emb |>
+pruebas_ch_emb |>
   group_by(id_evento_caso) |>
   summarise(across(everything(), n_distinct)) |>
   summarise(across(-id_evento_caso, max)) |>
   pivot_longer(everything(), names_to = "variable", values_to = "max_valores_por_caso") |>
-  arrange(max_valores_por_caso) |> 
+  arrange(max_valores_por_caso) |>
   View()
 
-cols_caso_cg <- c("edad_diagnostico", "departamento_residencia", "fecha_apertura",
-                  "evento", "establecimiento_de_carga", "fecha_consulta",
-                  "clasificacion_manual_del_caso", "tratamiento", "sexo_legal",
-                  "estadio_clinico", "dni_del_responsable_a_cargo", "nro_doc",
-                  "grupo_etario_diagnostico")
+cols_caso_ch_cg <- c("edad_diagnostico", "departamento_residencia", "fecha_apertura",
+                     "evento", "establecimiento_de_carga", "fecha_consulta",
+                     "clasificacion_manual_del_caso", "tratamiento", "sexo_legal",
+                     "estadio_clinico", "dni_del_responsable_a_cargo", "nro_doc",
+                     "grupo_etario_diagnostico")
 
 # ⚠️ EMBARAZADAS: arrancamos con la misma lista que congénito, pero las
-# columnas pueden no ser las mismas (por ejemplo, dni_del_responsable_a_cargo
-# es propia del congénito). Ajustala con la tabla de arriba: tienen que
+# columnas pueden no ser las mismas. Ajustala con la tabla de arriba: tienen que
 # estar las columnas con máximo 1 que NO sean de laboratorio.
-cols_caso_emb <- c("edad_diagnostico", "departamento_residencia", "fecha_apertura",
-                   "evento", "establecimiento_de_carga", "fecha_consulta",
-                   "clasificacion_manual_del_caso", "tratamiento", "sexo_legal",
-                   "estadio_clinico", "dni_del_responsable_a_cargo", "nro_doc",
-                   "grupo_etario_diagnostico")
+cols_caso_ch_emb <- c("edad_diagnostico", "departamento_residencia", "fecha_apertura",
+                      "evento", "establecimiento_de_carga", "fecha_consulta",
+                      "clasificacion_manual_del_caso", "tratamiento", "sexo_legal",
+                      "estadio_clinico", "dni_del_responsable_a_cargo", "nro_doc",
+                      "grupo_etario_diagnostico")
 
-# Control: columnas de la lista que NO existen en la base (tiene que dar vacío)
-setdiff(cols_caso_cg,  names(pruebas_cg))
-setdiff(cols_caso_emb, names(pruebas_emb))
+## CONTROL ## Columnas de la lista que NO existen en la base.
+# Tiene que dar character(0). Si aparece alguna, sacala de la lista: si no,
+# la función de la sección 6 va a frenar.
+setdiff(cols_caso_ch_cg,  names(pruebas_ch_cg))
+setdiff(cols_caso_ch_emb, names(pruebas_ch_emb))
 
 
-# 5.6 Controles -----------------------------------------------------------
-nrow(base_original_cg)                 # filas originales (391)
-nrow(pruebas_cg)                       # filas después de sacar duplicados
-n_distinct(pruebas_cg$id_evento_caso)  # casos: tiene que seguir dando 167
+# 5.6 Resumen de la preparación -------------------------------------------
+nrow(base_original_ch_cg)                 # filas originales (391)
+nrow(pruebas_ch_cg)                       # filas sin duplicados
+n_distinct(pruebas_ch_cg$id_evento_caso)  # casos: tiene que seguir dando 167
 
-nrow(base_original_emb)                # filas originales
-nrow(pruebas_emb)                      # filas después de sacar duplicados
-n_distinct(pruebas_emb$id_evento_caso) # casos: anotá este número para la sección 7
+nrow(base_original_ch_emb)
+nrow(pruebas_ch_emb)
+n_distinct(pruebas_ch_emb$id_evento_caso) # casos: lo usamos en la sección 7
 
 
 
 # -------------------------------------------------------------------------
 # 6. FUNCIÓN: de multirregistro a una fila por caso ------------------------
 # -------------------------------------------------------------------------
+#
+# ¿POR QUÉ ESTE PASO ES UNA FUNCIÓN Y EL RESTO NO?
+#   Es el único paso que es igual para cualquier evento y que no hay que
+#   editar: solo cambia de lugar los datos. Lo que sí se edita (diccionarios,
+#   criterios de clasificación) queda afuera, a la vista.
+#   Correr esta sección solo DEFINE la función (aparece en el Environment,
+#   en "Functions"). Todavía no hace nada con los datos: eso pasa en la
+#   sección 7, cuando la usamos.
 #
 # QUÉ HACE
 #   Toma la base multirregistro (una fila por prueba) y devuelve una tabla
@@ -514,19 +562,33 @@ n_distinct(pruebas_emb$id_evento_caso) # casos: anotá este número para la secc
 #     1001  10/01/2025  Suero       Positivo  Positivo  05/12/2025  Suero       Negativo
 #
 # ARGUMENTOS
-#   base          : base multirregistro preparada (con tecnica_corta)
-#   cols_caso     : nombres de las variables del caso
+#   base          : base multirregistro preparada (sección 5, con tecnica_corta)
+#   cols_caso     : nombres de las variables del caso (sección 5.5)
 #   col_resultado : qué columna de resultado usar:
 #                   "resultado_simple" (Positivo/Negativo/Indeterminado) o
 #                   "resultado" (valores originales)
 #
-# DEVUELVE una lista con:
-#   $data         : la tabla con una fila por caso
-#   $ids_revision : casos con la misma técnica repetida en una misma muestra
-#                   (en esos casos los valores quedan unidos con ";")
+# DEVUELVE
+#   Una tabla (tibble) con una fila por caso: las variables del caso,
+#   n_muestras, n_pruebas y un bloque de columnas por muestra.
+#   Si la misma técnica se repite en una misma muestra con resultados
+#   distintos, quedan unidos con ";" (por ejemplo, "Positivo;Negativo").
+#   En la sección 7 se buscan esos casos.
 # -------------------------------------------------------------------------
 
-reordenar_por_caso <- function(base, cols_caso, col_resultado = "resultado_simple") {
+reordenar_por_caso_ch <- function(base, cols_caso, col_resultado = "resultado_simple") {
+  
+  # ---- Control de nombres -------------------------------------------------
+  # Si falta alguna columna, la función frena y dice cuál.
+  necesarias <- c("id_evento_caso", "fecha_de_toma_de_muestra", "muestra",
+                  "establecimiento_diagnostico", "tecnica_corta",
+                  col_resultado, cols_caso)
+  faltan <- setdiff(necesarias, names(base))
+  if (length(faltan) > 0) {
+    stop("Faltan estas columnas en la base: ", paste(faltan, collapse = ", "),
+         "\nRevisá names(base).")
+  }
+  
   
   # ---- Función auxiliar ----------------------------------------------------
   # Une los valores distintos de un grupo con ";" para no perder ninguno.
@@ -545,7 +607,7 @@ reordenar_por_caso <- function(base, cols_caso, col_resultado = "resultado_simpl
   #  son dos muestras distintas.)
   # Ordenamos por fecha y numeramos dentro de cada caso: 1, 2, 3...
   # consecutive_id() da el mismo número a las filas con la misma combinación
-  # de fecha y tipo de muestra.
+  # de fecha y tipo de muestra. Las filas sin fecha quedan al final.
   base <- base |>
     arrange(id_evento_caso, fecha_de_toma_de_muestra, muestra) |>
     group_by(id_evento_caso) |>
@@ -562,9 +624,10 @@ reordenar_por_caso <- function(base, cols_caso, col_resultado = "resultado_simpl
   
   # Control: si quedaron más filas que casos, alguna variable de cols_caso
   # cambia dentro de un mismo caso. La función frena en vez de elegir un
-  # valor.
+  # valor. (La tabla de la sección 5.5 muestra cuál es: máximo mayor a 1.)
   if (nrow(casos) != n_distinct(base$id_evento_caso)) {
-    stop("Alguna variable de cols_caso cambia dentro de un mismo caso. Revisala.")
+    stop("Alguna variable de cols_caso cambia dentro de un mismo caso. ",
+         "Mirá la tabla de la sección 5.5.")
   }
   
   # Aviso: columnas que no pasan a la tabla final porque no son del caso ni
@@ -600,7 +663,7 @@ reordenar_por_caso <- function(base, cols_caso, col_resultado = "resultado_simpl
   # - Si hay resultado pero falta la técnica, la llamamos "SinTecnica".
   # - Si hay técnica pero falta el resultado, ponemos "Sin resultado", para
   #   distinguir "se hizo y no hay resultado" de "no se hizo" (celda vacía).
-  # - n_filas cuenta cuántas filas había: si es más de 1, la misma técnica
+  # - n_filas cuenta cuántas pruebas había: si es más de 1, la misma técnica
   #   se repitió en la misma muestra y juntar() une los valores con ";".
   resultados <- base |>
     filter(!(is.na(tecnica_corta) & is.na(.data[[col_resultado]]))) |>
@@ -610,14 +673,9 @@ reordenar_por_caso <- function(base, cols_caso, col_resultado = "resultado_simpl
               resultado = replace_na(juntar(.data[[col_resultado]]), "Sin resultado"),
               .groups = "drop")
   
-  # Casos donde la misma técnica aparece más de una vez en la misma muestra
-  ids_revision <- resultados |>
-    filter(n_filas > 1) |>
-    pull(id_evento_caso) |>
-    unique()
-  
   
   # ---- PASO 5. Pasar muestras y resultados a lo ancho ---------------------
+  # pivot_wider() convierte filas en columnas.
   # Muestras: cada muestra pasa a ser un bloque de columnas
   #   m1_fecha, m1_muestra, m1_establecimiento, m2_fecha, ...
   muestras_ancho <- muestras |>
@@ -664,8 +722,9 @@ reordenar_por_caso <- function(base, cols_caso, col_resultado = "resultado_simpl
                sort(grep(paste0("^", m), names(resultados_ancho), value = TRUE)))
   }
   
-  # everything() al final garantiza que el select() no deje afuera ninguna
-  # columna de la tabla unida, aunque no esté en "orden".
+  # any_of() usa las columnas de "orden" que existan (si una muestra no
+  # tiene fecha, su m_fecha no existe y no da error). everything() al final
+  # garantiza que no quede afuera ninguna columna.
   final <- final |>
     select(id_evento_caso, all_of(cols_caso), n_muestras, n_pruebas,
            any_of(orden), everything())
@@ -674,91 +733,75 @@ reordenar_por_caso <- function(base, cols_caso, col_resultado = "resultado_simpl
   # ---- Informe ------------------------------------------------------------
   message("Filas de entrada: ", nrow(base), "\n",
           "Casos en la tabla final: ", nrow(final), "\n",
-          "Máximo de muestras en un caso: ", max(final$n_muestras), "\n",
-          "Casos con una técnica repetida en la misma muestra (unidos con ';'): ",
-          length(ids_revision))
+          "Máximo de muestras en un caso: ", max(final$n_muestras))
   
-  list(data = final, ids_revision = ids_revision)
+  final
 }
 
 
 
 # -------------------------------------------------------------------------
-# 7. Uso y verificación de la función --------------------------------------
+# 7. Aplicar la función y verificar ----------------------------------------
 # -------------------------------------------------------------------------
 
-# 7.1 Aplicar la función
-res_cg  <- reordenar_por_caso(pruebas_cg,  cols_caso = cols_caso_cg)
-res_emb <- reordenar_por_caso(pruebas_emb, cols_caso = cols_caso_emb)
-
-# Para usar los resultados originales en vez de los simplificados:
-# res_cg <- reordenar_por_caso(pruebas_cg, cols_caso = cols_caso_cg, col_resultado = "resultado")
-
-ChCongenito_caso   <- res_cg$data
-ChEmbarazadas_caso <- res_emb$data
-
-res_cg$ids_revision    # casos para revisar a mano (en congénito, ninguno)
-res_emb$ids_revision
+# 7.1 Aplicar la función --------------------------------------------------
+# col_resultado no se escribe: usa el valor por defecto, "resultado_simple".
+ChCongenito_caso   <- reordenar_por_caso_ch(pruebas_ch_cg,  cols_caso = cols_caso_ch_cg)
+ChEmbarazadas_caso <- reordenar_por_caso_ch(pruebas_ch_emb, cols_caso = cols_caso_ch_emb)
 
 
-# 7.2 Verificaciones
+# 7.2 Verificaciones (todas tienen que dar TRUE) --------------------------
 
 # Una fila por caso
-nrow(ChCongenito_caso)     # tiene que dar 167
-nrow(ChEmbarazadas_caso)   # tiene que dar lo mismo que n_distinct() en 5.6
+nrow(ChCongenito_caso)   == n_distinct(pruebas_ch_cg$id_evento_caso)    # 167
+nrow(ChEmbarazadas_caso) == n_distinct(pruebas_ch_emb$id_evento_caso)
 
-# No se perdió ninguna prueba: las celdas de técnica llenas tienen que ser
-# tantas como las filas con técnica en la base multirregistro.
-# (La expresión regular toma las columnas m1_..., m2_... que NO son
-#  fecha, muestra ni establecimiento, o sea, las de técnica.)
-# ⚠️ Los números pueden diferir SIN que se haya perdido nada en dos casos:
-#   - si ids_revision no está vacío (dos filas de la misma técnica y muestra
-#     quedan en UNA celda, unidas con ";"), o
-#   - si hay filas con resultado pero sin técnica (quedan en "SinTecnica",
-#     que no se cuentan en !is.na(tecnica)).
-cols_tecnica_cg <- grep("^m\\d+_(?!fecha$|muestra$|establecimiento$)",
-                        names(ChCongenito_caso), value = TRUE, perl = TRUE)
-sum(!is.na(ChCongenito_caso[cols_tecnica_cg]))
-sum(!is.na(pruebas_cg$tecnica))
-# estos dos números tienen que ser iguales
+# No se perdió ninguna prueba: las pruebas contadas en la tabla por caso
+# (n_pruebas) tienen que ser tantas como las filas con técnica o resultado
+# en la base multirregistro.
+sum(ChCongenito_caso$n_pruebas) ==
+  nrow(filter(pruebas_ch_cg, !(is.na(tecnica_corta) & is.na(resultado_simple))))
 
-cols_tecnica_emb <- grep("^m\\d+_(?!fecha$|muestra$|establecimiento$)",
-                         names(ChEmbarazadas_caso), value = TRUE, perl = TRUE)
-sum(!is.na(ChEmbarazadas_caso[cols_tecnica_emb]))
-sum(!is.na(pruebas_emb$tecnica))
-# estos dos números tienen que ser iguales
+sum(ChEmbarazadas_caso$n_pruebas) ==
+  nrow(filter(pruebas_ch_emb, !(is.na(tecnica_corta) & is.na(resultado_simple))))
 
 
-# 7.3 Mirar algunos casos
-ChCongenito_caso |> filter(n_muestras == 0) |> View()                    # sin estudios
-ChCongenito_caso |> filter(n_muestras == max(n_muestras)) |> View()      # los de más muestras
+# 7.3 Columnas de técnica de la tabla por caso ----------------------------
+# Las guardamos porque las usamos en la sección 8.2.
+# La expresión regular toma las columnas m1_..., m2_... que NO son fecha,
+# muestra ni establecimiento, o sea, las de técnica.
+#   ^m\\d+_  -> empieza con "m", uno o más números y "_"
+#   (?!...)  -> "y lo que sigue NO es..." (por eso perl = TRUE)
+cols_tecnica_ch_cg <- grep("^m\\d+_(?!fecha$|muestra$|establecimiento$)",
+                           names(ChCongenito_caso), value = TRUE, perl = TRUE)
+
+cols_tecnica_ch_emb <- grep("^m\\d+_(?!fecha$|muestra$|establecimiento$)",
+                            names(ChEmbarazadas_caso), value = TRUE, perl = TRUE)
+
+
+# 7.4 Revisión: resultados distintos en una misma muestra -----------------
+# Casos con la misma técnica repetida en una muestra y resultados distintos
+# (celdas con ";", por ejemplo "Positivo;Negativo"). Conviene revisarlos.
+#   if_any() da TRUE si ALGUNA de las columnas elegidas cumple la condición.
+ChCongenito_caso |>
+  filter(if_any(all_of(cols_tecnica_ch_cg), ~ str_detect(.x, ";"))) |>
+  View()
+
+ChEmbarazadas_caso |>
+  filter(if_any(all_of(cols_tecnica_ch_emb), ~ str_detect(.x, ";"))) |>
+  View()
+
+
+# 7.5 Mirar algunos casos -------------------------------------------------
+ChCongenito_caso |> filter(n_muestras == 0) |> View()                  # sin estudios
+ChCongenito_caso |> filter(n_muestras == max(n_muestras)) |> View()    # los de más muestras
 
 ChEmbarazadas_caso |> filter(n_muestras == 0) |> View()
 ChEmbarazadas_caso |> filter(n_muestras == max(n_muestras)) |> View()
 
-names(ChCongenito_caso)
-names(ChEmbarazadas_caso)
-
-
-# 7.4 Guardar las tablas (opcional)
-# write_csv(ChCongenito_caso,   here("output", "ChCongenito_una_fila_por_caso.csv"))
-# write_csv(ChEmbarazadas_caso, here("output", "ChEmbarazadas_una_fila_por_caso.csv"))
-
-
-# 7.5 Completitud de las variables del caso, contando CASOS (no filas) ----
-# Es lo que anunciaba la sección 4: ahora cada caso pesa lo mismo.
-# mean(!is.na(x)) es la proporción de valores no faltantes.
-# (Al importar pusimos na.strings = c("", "NA"), así que las celdas vacías
-#  ya son NA.)
-ChCongenito_caso |>
-  summarise(across(all_of(cols_caso_cg), ~ mean(!is.na(.x)))) |>
-  pivot_longer(everything(), names_to = "variable", values_to = "pct_completo") |>
-  arrange(pct_completo)
-
-ChEmbarazadas_caso |>
-  summarise(across(all_of(cols_caso_emb), ~ mean(!is.na(.x)))) |>
-  pivot_longer(everything(), names_to = "variable", values_to = "pct_completo") |>
-  arrange(pct_completo)
+# Para volver al detalle de un caso en la base multirregistro, cambiá 1001
+# por el id que quieras:
+# pruebas_ch_cg |> filter(id_evento_caso == 1001) |> View()
 
 
 
@@ -766,16 +809,17 @@ ChEmbarazadas_caso |>
 # 8. Clasificación de casos (embarazadas) ----------------------------------
 # -------------------------------------------------------------------------
 #
-# Partimos de la tabla ancha (una fila por caso) y guardamos la
-# clasificación en una tabla NUEVA (clas_emb). ChEmbarazadas_caso no se
-# modifica: queda con los datos crudos para revisar cualquier caso.
+# Trabajamos sobre la tabla por caso (una fila por caso), así cada resultado
+# que sale es UNO POR CASO y lo que contamos después son casos.
+# La clasificación se guarda en una tabla NUEVA (clas_ch_emb):
+# ChEmbarazadas_caso no se toca y sigue teniendo el dato crudo.
 #
 # CRITERIO
-#   - Confirmado : algún método directo positivo, o
-#                  dos o más grupos de serología distintos positivos
-#   - Descartado : dos o más grupos de serología distintos negativos
+#   - Confirmado      : algún método directo positivo, o
+#                       dos o más grupos de serología distintos positivos
+#   - Descartado      : dos o más grupos de serología distintos negativos
 #   - Sin laboratorio : el caso no tiene ninguna prueba
-#   - A revisar  : todo lo demás (una sola serología, sin resultado, etc.)
+#   - A revisar       : todo lo demás (una sola serología, sin resultado...)
 #
 # Se cuentan GRUPOS de serología, no técnicas: ELISA + QL positivos son el
 # mismo grupo (serología 2) y cuentan como UNA serología positiva.
@@ -783,70 +827,80 @@ ChEmbarazadas_caso |>
 
 # 8.1 Grupos de técnicas --------------------------------------------------
 # Usan los nombres cortos de la sección 5.3 (los que quedaron en las columnas
-# de la tabla ancha: m1_ELISA, m2_HAI...). Si cambia el criterio o aparece
-# una técnica nueva, se edita SOLO acá.
-grupo_directo <- c("PCR", "MH", "Microstrout", "Micrometodo", "GotaFresca")
-grupo_sero1   <- c("HAI")
-grupo_sero2   <- c("ELISA", "QL", "ECLIA")
-grupo_sero3   <- c("IFI")
+# de la tabla por caso: m1_ELISA, m2_HAI...). Si cambia el criterio o aparece
+# una técnica nueva, se edita SOLO acá. Valen también para congénito.
+grupo_directo_ch <- c("PCR", "MH", "Microstrout", "Micrometodo", "GotaFresca")
+grupo_sero1_ch   <- c("HAI")
+grupo_sero2_ch   <- c("ELISA", "QL", "ECLIA")
+grupo_sero3_ch   <- c("IFI")
 
 
 # 8.2 Control: ¿alguna técnica quedó sin grupo? ---------------------------
 # sub("^m\\d+_", "", ...) borra el prefijo m1_, m2_... y deja la técnica.
 # setdiff() muestra las técnicas de la tabla que no están en ningún grupo.
-# Tiene que dar vacío: si aparece algo, esos resultados NO se cuentan.
-todas_las_tecnicas <- c(grupo_directo, grupo_sero1, grupo_sero2, grupo_sero3)
-setdiff(unique(sub("^m\\d+_", "", cols_tecnica_emb)), todas_las_tecnicas)
+# Tiene que dar character(0): si aparece algo (por ejemplo "SinTecnica"),
+# esos resultados NO se cuentan para clasificar.
+todas_las_tecnicas_ch <- c(grupo_directo_ch, grupo_sero1_ch, grupo_sero2_ch, grupo_sero3_ch)
 
-# Qué columnas toma cada grupo (para mirar)
-ChCongenito_caso |> select(ends_with(paste0("_", grupo_directo))) |> names()
-ChEmbarazadas_caso |> select(ends_with(paste0("_", grupo_sero1)))   |> names()
-ChEmbarazadas_caso |> select(ends_with(paste0("_", grupo_sero2)))   |> names()
-ChEmbarazadas_caso |> select(ends_with(paste0("_", grupo_sero3)))   |> names()
+setdiff(unique(sub("^m\\d+_", "", cols_tecnica_ch_emb)), todas_las_tecnicas_ch)
+setdiff(unique(sub("^m\\d+_", "", cols_tecnica_ch_cg)),  todas_las_tecnicas_ch)  # para la sección 9
 
 
-# 8.3 Clasificación ---------------------------------------------------------
+# 8.3 Clasificación -------------------------------------------------------
 # PASO 1. Una columna por grupo con su resultado en el caso.
-#   paste0("_", grupo_sero2) -> c("_ELISA", "_QL", "_ECLIA")
-#   ends_with(...)           -> todas las columnas de esas técnicas, en
-#                               todas las muestras (m1_ELISA, m2_QL...)
-#   if_any(...)              -> ¿ALGUNA de esas columnas cumple la condición?
-#   !is.na(.x) &             -> para que las celdas vacías den FALSE y no NA
-#   str_detect()             -> en vez de ==, por las celdas unidas con ";"
-#                               (por ej. "Negativo;Positivo")
+#   paste0("_", grupo_sero2_ch) -> c("_ELISA", "_QL", "_ECLIA")
+#   ends_with(...)              -> todas las columnas de esas técnicas, en
+#                                  todas las muestras (m1_ELISA, m2_QL...)
+#   across(..., ~ str_detect(.x, "Positivo"))
+#                               -> en cada una de esas columnas pregunta
+#                                  "¿dice Positivo?" (TRUE / FALSE / NA si
+#                                  la celda está vacía). str_detect() y no
+#                                  ==, por las celdas unidas con ";"
+#                                  (por ejemplo "Negativo;Positivo").
+#   rowSums(..., na.rm = TRUE)  -> cuenta, en cada caso, cuántos TRUE hubo
+#                                  (las celdas vacías no cuentan)
+#   > 0                         -> ¿hubo al menos uno?
 #   El orden importa: si el grupo tiene un positivo, queda "Positivo"
 #   aunque también tenga un negativo.
-#   Si un grupo no tiene columnas en la base (por ej. no hay IFI), if_any()
-#   da FALSE y el grupo queda NA.
+#   Si un grupo no tiene columnas en la base (por ejemplo, no hay IFI), la
+#   cuenta da 0 y el grupo queda NA.
 #
 # PASO 2. Contar cuántos grupos de serología dieron positivo y negativo.
 #   (sero1 %in% "Positivo") da TRUE/FALSE; al sumar, TRUE vale 1.
 #   Usamos %in% y no == porque con NA, == da NA y la suma entera da NA.
 #
-# PASO 3. Clasificar. El orden del case_when() es la jerarquía: se queda
-#   con la PRIMERA condición que se cumple.
+# PASO 3. Clasificar. El orden del case_when() es la jerarquía: cada caso
+#   se queda con la PRIMERA condición que cumple.
 
-clas_emb <- ChEmbarazadas_caso |>
+clas_ch_emb <- ChEmbarazadas_caso |>
   mutate(
     # PASO 1 -------------------------------------------------------------
     directo = case_when(
-      if_any(ends_with(paste0("_", grupo_directo)), ~ !is.na(.x) & str_detect(.x, "Positivo")) ~ "Positivo",
-      if_any(ends_with(paste0("_", grupo_directo)), ~ !is.na(.x) & str_detect(.x, "Negativo")) ~ "Negativo",
+      rowSums(across(ends_with(paste0("_", grupo_directo_ch)),
+                     ~ str_detect(.x, "Positivo")), na.rm = TRUE) > 0 ~ "Positivo",
+      rowSums(across(ends_with(paste0("_", grupo_directo_ch)),
+                     ~ str_detect(.x, "Negativo")), na.rm = TRUE) > 0 ~ "Negativo",
       TRUE ~ NA_character_
     ),
     sero1 = case_when(
-      if_any(ends_with(paste0("_", grupo_sero1)), ~ !is.na(.x) & str_detect(.x, "Positivo")) ~ "Positivo",
-      if_any(ends_with(paste0("_", grupo_sero1)), ~ !is.na(.x) & str_detect(.x, "Negativo")) ~ "Negativo",
+      rowSums(across(ends_with(paste0("_", grupo_sero1_ch)),
+                     ~ str_detect(.x, "Positivo")), na.rm = TRUE) > 0 ~ "Positivo",
+      rowSums(across(ends_with(paste0("_", grupo_sero1_ch)),
+                     ~ str_detect(.x, "Negativo")), na.rm = TRUE) > 0 ~ "Negativo",
       TRUE ~ NA_character_
     ),
     sero2 = case_when(
-      if_any(ends_with(paste0("_", grupo_sero2)), ~ !is.na(.x) & str_detect(.x, "Positivo")) ~ "Positivo",
-      if_any(ends_with(paste0("_", grupo_sero2)), ~ !is.na(.x) & str_detect(.x, "Negativo")) ~ "Negativo",
+      rowSums(across(ends_with(paste0("_", grupo_sero2_ch)),
+                     ~ str_detect(.x, "Positivo")), na.rm = TRUE) > 0 ~ "Positivo",
+      rowSums(across(ends_with(paste0("_", grupo_sero2_ch)),
+                     ~ str_detect(.x, "Negativo")), na.rm = TRUE) > 0 ~ "Negativo",
       TRUE ~ NA_character_
     ),
     sero3 = case_when(
-      if_any(ends_with(paste0("_", grupo_sero3)), ~ !is.na(.x) & str_detect(.x, "Positivo")) ~ "Positivo",
-      if_any(ends_with(paste0("_", grupo_sero3)), ~ !is.na(.x) & str_detect(.x, "Negativo")) ~ "Negativo",
+      rowSums(across(ends_with(paste0("_", grupo_sero3_ch)),
+                     ~ str_detect(.x, "Positivo")), na.rm = TRUE) > 0 ~ "Positivo",
+      rowSums(across(ends_with(paste0("_", grupo_sero3_ch)),
+                     ~ str_detect(.x, "Negativo")), na.rm = TRUE) > 0 ~ "Negativo",
       TRUE ~ NA_character_
     ),
     
@@ -868,29 +922,25 @@ clas_emb <- ChEmbarazadas_caso |>
          n_sero_pos, n_sero_neg, clasificacion)
 
 
-# 8.4 Resultados y controles ----------------------------------------------
+# 8.4 Controles -----------------------------------------------------------
 
-# Una fila por caso: tiene que dar lo mismo que nrow(ChEmbarazadas_caso)
-nrow(clas_emb)
-
-# Conteo final
-clas_emb |> count(clasificacion)
+# Una fila por caso (tiene que dar TRUE)
+nrow(clas_ch_emb) == nrow(ChEmbarazadas_caso)
 
 # Qué combinaciones de grupos aparecen y cómo se clasificó cada una.
-# Sirve para comprobar que la regla se aplicó como queríamos.
-clas_emb |> count(directo, sero1, sero2, sero3, clasificacion)
+# Leelo como una tabla de verdad: sirve para comprobar que la regla se
+# aplicó como queríamos.
+clas_ch_emb |> count(directo, sero1, sero2, sero3, clasificacion)
+
+# Conteo por clasificación (la tabla con formato va en la sección 10)
+clas_ch_emb |> count(clasificacion)
 
 # Mirar en detalle los casos "A revisar", con todos sus datos crudos:
-# left_join() les pega la tabla ancha por id_evento_caso.
-clas_emb |>
+# left_join() les pega la tabla por caso por id_evento_caso.
+clas_ch_emb |>
   filter(clasificacion == "A revisar") |>
   left_join(ChEmbarazadas_caso, by = c("id_evento_caso", "n_pruebas")) |>
   View()
-
-
-# 8.5 Guardar (opcional)
-# write_csv(clas_emb, here("output", "ChEmbarazadas_clasificacion.csv"))
-
 
 
 
@@ -905,41 +955,49 @@ clas_emb |>
 # EL PROBLEMA: la base no tiene fecha de nacimiento. edad_diagnostico está
 # en años (0 para neonatos y posneonatos), así que no sirve para el corte.
 #
-# LA SOLUCIÓN: usar grupo_etario_diagnostico (edad al abrir el caso):
-#   - 13 meses o más -> seguro tiene 10 meses o más
-#   - Neonato (hasta 28 días) -> se notificó casi al nacer, así que la
-#     fecha de apertura es casi la fecha de nacimiento (como mucho 1 mes de
-#     diferencia). La edad aproximada en la última muestra es el tiempo
-#     entre la apertura y esa muestra.
-#   - Posneonato (29 a 365 días) -> no se sabe: puede tener 1 mes u 11.
+# LA APROXIMACIÓN: tomamos la fecha de apertura como si fuera la fecha de
+# nacimiento. Si la última muestra es de 10 meses o más después de la
+# apertura, las serologías cuentan.
+#   - Funciona bien en NEONATOS (hasta 28 días): se notificaron casi al
+#     nacer, así que la apertura es casi el nacimiento.
+#   - ⚠️ En POSNEONATOS y en los MAYORES de 1 año la regla subestima la edad:
+#     un caso notificado a los 3 años con la muestra del mismo día queda en
+#     mayor_10m = "No" y se clasifica "Sospechoso", aunque su serología sí
+#     cuenta. Nunca se equivoca hacia el "Sí", pero puede dejar casos
+#     confirmables como sospechosos.
+#   - Esos casos hay que revisarlos a mano (control de la 9.3) o, mejor,
+#     usar la fecha de nacimiento si la base la tiene (9.4).
 #
 # CRITERIO
-#   - Confirmado : estadio clínico positivo, o directo positivo (a
-#                  cualquier edad), o 10 meses o más con 2 o más grupos de
-#                  serología positivos
-#   - Descartado : estadio clínico negativo, o 10 meses o más con 2 o más
-#                  grupos de serología negativos
+#   - Confirmado      : estadio clínico positivo, o directo positivo (a
+#                       cualquier edad), o 10 meses o más con 2 o más grupos
+#                       de serología positivos
+#   - Descartado      : estadio clínico negativo, o 10 meses o más con 2 o
+#                       más grupos de serología negativos
 #   - Sin laboratorio : el caso no tiene ninguna prueba
-#   - Sospechoso : menor de 10 meses sin directo positivo (en seguimiento)
-#   - A revisar  : todo lo demás (posneonatos sin directo positivo, una sola
-#                  serología, etc.)
+#   - Sospechoso      : menor de 10 meses (según la aproximación de arriba)
+#                       sin directo positivo (en seguimiento)
+#   - A revisar       : todo lo demás (10 meses o más con una sola
+#                       serología, casos sin fecha de muestra, etc.)
+
 
 # 9.1 Fecha de la última muestra de cada caso ------------------------------
-# Se calcula en la tabla larga, donde todas las fechas están en una columna.
-# filter() saca las filas sin fecha para que max() no dé -Inf.
-fecha_ultima_cg <- pruebas_cg |>
+# Se calcula en la base multirregistro, donde todas las fechas están en una
+# sola columna. filter() saca las filas sin fecha para que max() no dé -Inf.
+fecha_ultima_ch_cg <- pruebas_ch_cg |>
   filter(!is.na(fecha_de_toma_de_muestra)) |>
   group_by(id_evento_caso) |>
   summarise(fecha_ultima_muestra = max(fecha_de_toma_de_muestra))
 
 
-# 9.2 Clasificación ---------------------------------------------------------
-clas_cg <- ChCongenito_caso |>
-  left_join(fecha_ultima_cg, by = "id_evento_caso") |>
+# 9.2 Clasificación -------------------------------------------------------
+clas_ch_cg <- ChCongenito_caso |>
+  left_join(fecha_ultima_ch_cg, by = "id_evento_caso") |>
   mutate(
     # PASO 0 -------------------------------------------------------------
-    # Fecha en que se cumplen 10 meses desde la apertura. Si la última
-    # muestra es de esa fecha o posterior, las serologías cuentan.
+    # Fecha en que se cumplen 10 meses desde la apertura.
+    # %m+% suma meses sin pasarse de mes (31/01 + 1 mes = 28/02, no 03/03).
+    # Si la última muestra es de esa fecha o posterior, las serologías cuentan.
     fecha_10m = fecha_apertura %m+% months(10),
     mayor_10m = case_when(
       fecha_ultima_muestra >= fecha_10m ~ "Sí",
@@ -947,34 +1005,44 @@ clas_cg <- ChCongenito_caso |>
       TRUE                              ~ "No se sabe"   # sin fecha de muestra
     ),
     
-    # PASO 1 -------------------------------------------------------------
+    # PASO 1 (igual que en embarazadas) ---------------------------------
     directo = case_when(
-      if_any(ends_with(paste0("_", grupo_directo)), ~ !is.na(.x) & str_detect(.x, "Positivo")) ~ "Positivo",
-      if_any(ends_with(paste0("_", grupo_directo)), ~ !is.na(.x) & str_detect(.x, "Negativo")) ~ "Negativo",
+      rowSums(across(ends_with(paste0("_", grupo_directo_ch)),
+                     ~ str_detect(.x, "Positivo")), na.rm = TRUE) > 0 ~ "Positivo",
+      rowSums(across(ends_with(paste0("_", grupo_directo_ch)),
+                     ~ str_detect(.x, "Negativo")), na.rm = TRUE) > 0 ~ "Negativo",
       TRUE ~ NA_character_
     ),
     sero1 = case_when(
-      if_any(ends_with(paste0("_", grupo_sero1)), ~ !is.na(.x) & str_detect(.x, "Positivo")) ~ "Positivo",
-      if_any(ends_with(paste0("_", grupo_sero1)), ~ !is.na(.x) & str_detect(.x, "Negativo")) ~ "Negativo",
+      rowSums(across(ends_with(paste0("_", grupo_sero1_ch)),
+                     ~ str_detect(.x, "Positivo")), na.rm = TRUE) > 0 ~ "Positivo",
+      rowSums(across(ends_with(paste0("_", grupo_sero1_ch)),
+                     ~ str_detect(.x, "Negativo")), na.rm = TRUE) > 0 ~ "Negativo",
       TRUE ~ NA_character_
     ),
     sero2 = case_when(
-      if_any(ends_with(paste0("_", grupo_sero2)), ~ !is.na(.x) & str_detect(.x, "Positivo")) ~ "Positivo",
-      if_any(ends_with(paste0("_", grupo_sero2)), ~ !is.na(.x) & str_detect(.x, "Negativo")) ~ "Negativo",
+      rowSums(across(ends_with(paste0("_", grupo_sero2_ch)),
+                     ~ str_detect(.x, "Positivo")), na.rm = TRUE) > 0 ~ "Positivo",
+      rowSums(across(ends_with(paste0("_", grupo_sero2_ch)),
+                     ~ str_detect(.x, "Negativo")), na.rm = TRUE) > 0 ~ "Negativo",
       TRUE ~ NA_character_
     ),
     sero3 = case_when(
-      if_any(ends_with(paste0("_", grupo_sero3)), ~ !is.na(.x) & str_detect(.x, "Positivo")) ~ "Positivo",
-      if_any(ends_with(paste0("_", grupo_sero3)), ~ !is.na(.x) & str_detect(.x, "Negativo")) ~ "Negativo",
+      rowSums(across(ends_with(paste0("_", grupo_sero3_ch)),
+                     ~ str_detect(.x, "Positivo")), na.rm = TRUE) > 0 ~ "Positivo",
+      rowSums(across(ends_with(paste0("_", grupo_sero3_ch)),
+                     ~ str_detect(.x, "Negativo")), na.rm = TRUE) > 0 ~ "Negativo",
       TRUE ~ NA_character_
     ),
     
-    # PASO 2 -------------------------------------------------------------
+    # PASO 2 (igual que en embarazadas) ---------------------------------
     n_sero_pos = (sero1 %in% "Positivo") + (sero2 %in% "Positivo") + (sero3 %in% "Positivo"),
     n_sero_neg = (sero1 %in% "Negativo") + (sero2 %in% "Negativo") + (sero3 %in% "Negativo"),
     
     # PASO 3 -------------------------------------------------------------
     # El orden es la jerarquía: se queda con la PRIMERA condición que se cumple.
+    # ⚠️ Los textos de estadio_clinico tienen que coincidir EXACTO con los de
+    # la base: revisalos con count(ChCongenito_caso, estadio_clinico).
     clasificacion = case_when(
       estadio_clinico %in% c("Diagnóstico positivo por parasitología constatado",
                              "Diagnóstico positivo por 2 técnicas serológicas")   ~ "Confirmado",
@@ -991,40 +1059,46 @@ clas_cg <- ChCongenito_caso |>
          fecha_apertura, fecha_10m, fecha_ultima_muestra, mayor_10m,
          directo, sero1, sero2, sero3, n_sero_pos, n_sero_neg,
          clasificacion, clasificacion_manual_del_caso)
-# 9.4 Resultados y controles ----------------------------------------------
 
-# Una fila por caso: tiene que dar 167
-nrow(clas_cg)
+
+# 9.3 Controles -----------------------------------------------------------
+
+# Una fila por caso (tiene que dar TRUE)
+nrow(clas_ch_cg) == nrow(ChCongenito_caso)
 
 # ¿Cómo quedó la edad, según el grupo etario?
-# Los posneonatos tienen que estar todos en "No se sabe".
-clas_cg |> count(grupo_etario_diagnostico, mayor_10m)
+# "No se sabe" = casos sin fecha de muestra.
+clas_ch_cg |> count(grupo_etario_diagnostico, mayor_10m)
 
-# Conteo final
-clas_cg |> count(clasificacion)
+# ⚠️ Casos que la regla puede haber clasificado mal: quedaron "Sospechoso"
+# por mayor_10m = "No", pero NO son neonatos (al notificarse ya tenían más
+# de 28 días). Revisar su edad real: si tenían 10 meses o más en la última
+# muestra, su serología cuenta.
+clas_ch_cg |>
+  filter(clasificacion == "Sospechoso",
+         !str_detect(grupo_etario_diagnostico, "Neonato")) |>
+  count(grupo_etario_diagnostico)
 
 # Qué combinaciones aparecen y cómo se clasificó cada una
-clas_cg |> count(mayor_10m, directo, sero1, sero2, sero3, clasificacion)
+clas_ch_cg |> count(mayor_10m, directo, sero1, sero2, sero3, clasificacion)
 
 # Comparar con la clasificación manual cargada en el sistema.
-# Donde no coinciden (por ej. "Confirmado" vs "Caso sospechoso"), conviene
-# mirar el caso: puede ser un error de carga o un límite de esta regla.
-clas_cg |> count(clasificacion, clasificacion_manual_del_caso)
+# Donde no coinciden (por ejemplo "Confirmado" vs "Caso sospechoso"),
+# conviene mirar el caso: puede ser un error de carga o un límite de esta regla.
+clas_ch_cg |> count(clasificacion, clasificacion_manual_del_caso)
+
+# Conteo por clasificación (la tabla con formato va en la sección 10)
+clas_ch_cg |> count(clasificacion)
 
 # Mirar en detalle los casos "A revisar", con todos sus datos crudos
-clas_cg |>
+clas_ch_cg |>
   filter(clasificacion == "A revisar") |>
   select(id_evento_caso, mayor_10m, clasificacion) |>
   left_join(ChCongenito_caso, by = "id_evento_caso") |>
   View()
 
 
-# 9.5 Guardar (opcional)
-# write_csv(clas_cg, here("output", "ChCongenito_clasificacion.csv"))
-
-
-
-# 9.6 Si la base tiene FECHA DE NACIMIENTO ---------------------------------
+# 9.4 Si la base tiene FECHA DE NACIMIENTO ---------------------------------
 # Con fecha de nacimiento se calcula la edad real del bebé en la última
 # muestra, sin depender del grupo etario ni de la fecha de apertura.
 # Hay que cambiar TRES cosas (el resto del script queda igual):
@@ -1034,24 +1108,132 @@ clas_cg |>
 #     sección 3.2 ya la pasa a fecha porque empieza con "fecha".
 #     Antes, verificá en la tabla de 5.5 que dé máximo 1.
 #
-#     cols_caso_cg <- c(cols_caso_cg, "fecha_nacimiento")
+#     cols_caso_ch_cg <- c(cols_caso_ch_cg, "fecha_nacimiento")
 #
 #     (y volvé a correr la función de la sección 7)
 #
-# (2) Sección 9.3, PASO 0: reemplazar meses_desde_apertura y mayor_10m por:
+# (2) Sección 9.2, PASO 0: dejar fecha_10m como está y reemplazar
+#     mayor_10m por:
 #
 #     edad_meses = interval(fecha_nacimiento, fecha_ultima_muestra) %/% months(1),
 #     mayor_10m = case_when(
 #       edad_meses >= 10 ~ "Sí",
 #       edad_meses <  10 ~ "No",
-#       # Si a algún caso le falta la fecha de nacimiento, se usa el grupo
-#       # etario como respaldo (por eso conviene dejar la 9.1):
-#       grupo_etario_diagnostico %in% grupos_mayores_10m ~ "Sí",
+#       # Si a algún caso le falta la fecha de nacimiento, se usa la regla
+#       # de la apertura como respaldo:
+#       fecha_ultima_muestra >= fecha_10m ~ "Sí",
+#       fecha_ultima_muestra <  fecha_10m ~ "No",
 #       TRUE ~ "No se sabe"
 #     ),
 #
-# (3) Sección 9.3, select(): cambiar fecha_apertura y meses_desde_apertura
-#     por fecha_nacimiento y edad_meses, para ver con qué edad se clasificó.
+#     case_when() usa la primera condición que se cumple: si hay fecha de
+#     nacimiento, manda la edad real; solo los casos sin esa fecha caen en
+#     la regla de la apertura.
 #
-# Los PASOS 1 a 3 y la sección 9.4 no cambian: la clasificación solo usa
+# (3) Sección 9.2, select(): agregar fecha_nacimiento y edad_meses, para
+#     ver con qué edad se clasificó cada caso.
+#
+# Los PASOS 1 a 3 y la sección 9.3 no cambian: la clasificación solo usa
 # mayor_10m, no importa cómo se calculó.
+
+
+
+# -------------------------------------------------------------------------
+# 10. Tabla final de clasificación -----------------------------------------
+# -------------------------------------------------------------------------
+# Ya controlamos en 8.4 y 9.3 que las reglas hicieron lo que queríamos.
+# Ahora contamos casos por clasificación y armamos la tabla para presentar.
+
+
+# 10.1 Conteo de casos por clasificación ----------------------------------
+# count() cuenta casos por clasificación; pct es la proporción sobre el
+# total de casos de esa base. Cada base tiene sus propias columnas
+# (n_cg / pct_cg y n_emb / pct_emb) para después ponerlas lado a lado.
+conteo_clas_ch_cg <- clas_ch_cg |>
+  count(clasificacion, name = "n_cg") |>
+  mutate(pct_cg = n_cg / sum(n_cg))
+
+conteo_clas_ch_emb <- clas_ch_emb |>
+  count(clasificacion, name = "n_emb") |>
+  mutate(pct_emb = n_emb / sum(n_emb))
+
+conteo_clas_ch_cg
+conteo_clas_ch_emb
+
+
+# 10.2 Tabla final: las dos bases lado a lado -----------------------------
+# Orden en que queremos ver las categorías. "Sospechoso" existe solo en
+# congénito: en embarazadas va a quedar en 0.
+# Si agregás una categoría en algún case_when(), sumala acá.
+orden_clas_ch <- c("Confirmado", "Sospechoso", "Descartado",
+                   "Sin laboratorio", "A revisar")
+
+# full_join() une las dos tablas por clasificación y conserva todas las
+# categorías, aunque aparezcan en una sola base (ahí queda NA, que
+# reemplazamos por 0).
+# arrange(match(...)) ordena las filas según orden_clas_ch.
+tabla_clas_ch <- full_join(conteo_clas_ch_cg, conteo_clas_ch_emb,
+                           by = "clasificacion") |>
+  mutate(across(c(n_cg, pct_cg, n_emb, pct_emb), ~ replace_na(.x, 0))) |>
+  arrange(match(clasificacion, orden_clas_ch))
+
+# Fila de total: summarise() suma cada columna numérica y bind_rows() la
+# agrega abajo. Los % del total tienen que dar 1 (100 %).
+tabla_clas_ch <- tabla_clas_ch |>
+  bind_rows(
+    tabla_clas_ch |>
+      summarise(clasificacion = "Total",
+                across(c(n_cg, pct_cg, n_emb, pct_emb), sum))
+  )
+
+tabla_clas_ch   # así se ve en la consola, antes de darle formato
+
+
+# La misma tabla con formato gt
+#   tab_spanner()  -> un título que agrupa columnas (una base arriba de n y %)
+#   fmt_percent()  -> muestra las proporciones como %
+#   tab_style()    -> pone en negrita la fila de total
+tabla_final_clas_ch <- tabla_clas_ch |>
+  gt() |>
+  tab_header(
+    title    = "Clasificación final de los casos de Chagas",
+    subtitle = "Casos notificados (una fila por id_evento_caso)"
+  ) |>
+  tab_spanner(label = "Chagas congénito",        columns = c(n_cg, pct_cg)) |>
+  tab_spanner(label = "Chagas en embarazadas",   columns = c(n_emb, pct_emb)) |>
+  cols_label(
+    clasificacion = "Clasificación",
+    n_cg          = "Casos",
+    pct_cg        = "%",
+    n_emb         = "Casos",
+    pct_emb       = "%"
+  ) |>
+  fmt_percent(columns = c(pct_cg, pct_emb), decimals = 1) |>
+  tab_style(
+    style     = cell_text(weight = "bold"),
+    locations = cells_body(rows = clasificacion == "Total")
+  ) |>
+  tab_source_note(
+    "Confirmado: método directo positivo, o 2 o más grupos de serología positivos (en congénito, desde los 10 meses)."
+  ) |>
+  tab_source_note(
+    "Sospechoso: solo congénito; menor de 10 meses sin método directo positivo."
+  ) |>
+  tab_source_note(
+    "⚠️ Congénito: la edad se aproxima con la fecha de apertura (ver sección 9)."
+  )
+
+tabla_final_clas_ch
+
+
+# 10.3 Guardar las tablas (opcional) --------------------------------------
+# dir.create() crea la carpeta "output" si no existe (si existe, no hace nada).
+# dir.create(here("output"), showWarnings = FALSE)
+# write_csv(ChCongenito_caso,   here("output", "ChCongenito_una_fila_por_caso.csv"))
+# write_csv(ChEmbarazadas_caso, here("output", "ChEmbarazadas_una_fila_por_caso.csv"))
+# write_csv(clas_ch_cg,         here("output", "ChCongenito_clasificacion.csv"))
+# write_csv(clas_ch_emb,        here("output", "ChEmbarazadas_clasificacion.csv"))
+# gtsave(tabla_final_clas_ch,   here("output", "tabla_clasificacion_chagas.html"))
+
+
+
