@@ -160,17 +160,6 @@ ChEmbarazadas_curso <- ChEmbarazadas_curso |>
            str_replace_all("d¿as", "días") |>
            str_replace_all("a¿os", "años"))
 
-# Control: ¿quedó algún "¿" en alguna columna de texto?
-# Cuenta cuántas celdas con "¿" hay en cada columna (solo muestra las que
-# tienen alguna). Ojo con "tecnica": si dice "Hemoaglutinaci¿n" o
-# "Microm¿todo", la sección 5.3 no la va a reconocer.
-ChCongenito_curso |>
-  summarise(across(where(is.character), ~ sum(str_detect(.x, "¿"), na.rm = TRUE))) |>
-  select(where(~ .x > 0))
-
-ChEmbarazadas_curso |>
-  summarise(across(where(is.character), ~ sum(str_detect(.x, "¿"), na.rm = TRUE))) |>
-  select(where(~ .x > 0))
 
 
 
@@ -452,14 +441,16 @@ pruebas_cg |>
   summarise(across(everything(), n_distinct)) |>
   summarise(across(-id_evento_caso, max)) |>
   pivot_longer(everything(), names_to = "variable", values_to = "max_valores_por_caso") |>
-  arrange(max_valores_por_caso)
+  arrange(max_valores_por_caso) |> 
+  View()
 
 pruebas_emb |>
   group_by(id_evento_caso) |>
   summarise(across(everything(), n_distinct)) |>
   summarise(across(-id_evento_caso, max)) |>
   pivot_longer(everything(), names_to = "variable", values_to = "max_valores_por_caso") |>
-  arrange(max_valores_por_caso)
+  arrange(max_valores_por_caso) |> 
+  View()
 
 cols_caso_cg <- c("edad_diagnostico", "departamento_residencia", "fecha_apertura",
                   "evento", "establecimiento_de_carga", "fecha_consulta",
@@ -571,7 +562,7 @@ reordenar_por_caso <- function(base, cols_caso, col_resultado = "resultado_simpl
   
   # Control: si quedaron más filas que casos, alguna variable de cols_caso
   # cambia dentro de un mismo caso. La función frena en vez de elegir un
-  # valor (que es lo que hacía x[1] en algoritmo_1).
+  # valor.
   if (nrow(casos) != n_distinct(base$id_evento_caso)) {
     stop("Alguna variable de cols_caso cambia dentro de un mismo caso. Revisala.")
   }
@@ -809,7 +800,6 @@ setdiff(unique(sub("^m\\d+_", "", cols_tecnica_emb)), todas_las_tecnicas)
 
 # Qué columnas toma cada grupo (para mirar)
 ChCongenito_caso |> select(ends_with(paste0("_", grupo_directo))) |> names()
-
 ChEmbarazadas_caso |> select(ends_with(paste0("_", grupo_sero1)))   |> names()
 ChEmbarazadas_caso |> select(ends_with(paste0("_", grupo_sero2)))   |> names()
 ChEmbarazadas_caso |> select(ends_with(paste0("_", grupo_sero3)))   |> names()
@@ -902,3 +892,166 @@ clas_emb |>
 # write_csv(clas_emb, here("output", "ChEmbarazadas_clasificacion.csv"))
 
 
+
+
+# -------------------------------------------------------------------------
+# 9. Clasificación de casos (congénito) ------------------------------------
+# -------------------------------------------------------------------------
+#
+# Usa los mismos grupos de técnicas de la sección 8.1 y la misma forma de
+# resumir cada grupo. Lo nuevo es la EDAD: en un bebé, la serología solo
+# cuenta desde los 10 meses (antes puede detectar anticuerpos de la madre).
+#
+# EL PROBLEMA: la base no tiene fecha de nacimiento. edad_diagnostico está
+# en años (0 para neonatos y posneonatos), así que no sirve para el corte.
+#
+# LA SOLUCIÓN: usar grupo_etario_diagnostico (edad al abrir el caso):
+#   - 13 meses o más -> seguro tiene 10 meses o más
+#   - Neonato (hasta 28 días) -> se notificó casi al nacer, así que la
+#     fecha de apertura es casi la fecha de nacimiento (como mucho 1 mes de
+#     diferencia). La edad aproximada en la última muestra es el tiempo
+#     entre la apertura y esa muestra.
+#   - Posneonato (29 a 365 días) -> no se sabe: puede tener 1 mes u 11.
+#
+# CRITERIO
+#   - Confirmado : estadio clínico positivo, o directo positivo (a
+#                  cualquier edad), o 10 meses o más con 2 o más grupos de
+#                  serología positivos
+#   - Descartado : estadio clínico negativo, o 10 meses o más con 2 o más
+#                  grupos de serología negativos
+#   - Sin laboratorio : el caso no tiene ninguna prueba
+#   - Sospechoso : menor de 10 meses sin directo positivo (en seguimiento)
+#   - A revisar  : todo lo demás (posneonatos sin directo positivo, una sola
+#                  serología, etc.)
+
+# 9.1 Fecha de la última muestra de cada caso ------------------------------
+# Se calcula en la tabla larga, donde todas las fechas están en una columna.
+# filter() saca las filas sin fecha para que max() no dé -Inf.
+fecha_ultima_cg <- pruebas_cg |>
+  filter(!is.na(fecha_de_toma_de_muestra)) |>
+  group_by(id_evento_caso) |>
+  summarise(fecha_ultima_muestra = max(fecha_de_toma_de_muestra))
+
+
+# 9.2 Clasificación ---------------------------------------------------------
+clas_cg <- ChCongenito_caso |>
+  left_join(fecha_ultima_cg, by = "id_evento_caso") |>
+  mutate(
+    # PASO 0 -------------------------------------------------------------
+    # Fecha en que se cumplen 10 meses desde la apertura. Si la última
+    # muestra es de esa fecha o posterior, las serologías cuentan.
+    fecha_10m = fecha_apertura %m+% months(10),
+    mayor_10m = case_when(
+      fecha_ultima_muestra >= fecha_10m ~ "Sí",
+      fecha_ultima_muestra <  fecha_10m ~ "No",
+      TRUE                              ~ "No se sabe"   # sin fecha de muestra
+    ),
+    
+    # PASO 1 -------------------------------------------------------------
+    directo = case_when(
+      if_any(ends_with(paste0("_", grupo_directo)), ~ !is.na(.x) & str_detect(.x, "Positivo")) ~ "Positivo",
+      if_any(ends_with(paste0("_", grupo_directo)), ~ !is.na(.x) & str_detect(.x, "Negativo")) ~ "Negativo",
+      TRUE ~ NA_character_
+    ),
+    sero1 = case_when(
+      if_any(ends_with(paste0("_", grupo_sero1)), ~ !is.na(.x) & str_detect(.x, "Positivo")) ~ "Positivo",
+      if_any(ends_with(paste0("_", grupo_sero1)), ~ !is.na(.x) & str_detect(.x, "Negativo")) ~ "Negativo",
+      TRUE ~ NA_character_
+    ),
+    sero2 = case_when(
+      if_any(ends_with(paste0("_", grupo_sero2)), ~ !is.na(.x) & str_detect(.x, "Positivo")) ~ "Positivo",
+      if_any(ends_with(paste0("_", grupo_sero2)), ~ !is.na(.x) & str_detect(.x, "Negativo")) ~ "Negativo",
+      TRUE ~ NA_character_
+    ),
+    sero3 = case_when(
+      if_any(ends_with(paste0("_", grupo_sero3)), ~ !is.na(.x) & str_detect(.x, "Positivo")) ~ "Positivo",
+      if_any(ends_with(paste0("_", grupo_sero3)), ~ !is.na(.x) & str_detect(.x, "Negativo")) ~ "Negativo",
+      TRUE ~ NA_character_
+    ),
+    
+    # PASO 2 -------------------------------------------------------------
+    n_sero_pos = (sero1 %in% "Positivo") + (sero2 %in% "Positivo") + (sero3 %in% "Positivo"),
+    n_sero_neg = (sero1 %in% "Negativo") + (sero2 %in% "Negativo") + (sero3 %in% "Negativo"),
+    
+    # PASO 3 -------------------------------------------------------------
+    # El orden es la jerarquía: se queda con la PRIMERA condición que se cumple.
+    clasificacion = case_when(
+      estadio_clinico %in% c("Diagnóstico positivo por parasitología constatado",
+                             "Diagnóstico positivo por 2 técnicas serológicas")   ~ "Confirmado",
+      estadio_clinico %in% "Serología negativa por 2 técnicas a partir de 10 m"   ~ "Descartado",
+      directo %in% "Positivo"                                                     ~ "Confirmado",
+      mayor_10m == "Sí" & n_sero_pos >= 2                                         ~ "Confirmado",
+      mayor_10m == "Sí" & n_sero_neg >= 2                                         ~ "Descartado",
+      n_pruebas == 0                                                              ~ "Sin laboratorio",
+      mayor_10m == "No"                                                           ~ "Sospechoso",
+      TRUE                                                                        ~ "A revisar"
+    )
+  ) |>
+  select(id_evento_caso, grupo_etario_diagnostico, estadio_clinico, n_pruebas,
+         fecha_apertura, fecha_10m, fecha_ultima_muestra, mayor_10m,
+         directo, sero1, sero2, sero3, n_sero_pos, n_sero_neg,
+         clasificacion, clasificacion_manual_del_caso)
+# 9.4 Resultados y controles ----------------------------------------------
+
+# Una fila por caso: tiene que dar 167
+nrow(clas_cg)
+
+# ¿Cómo quedó la edad, según el grupo etario?
+# Los posneonatos tienen que estar todos en "No se sabe".
+clas_cg |> count(grupo_etario_diagnostico, mayor_10m)
+
+# Conteo final
+clas_cg |> count(clasificacion)
+
+# Qué combinaciones aparecen y cómo se clasificó cada una
+clas_cg |> count(mayor_10m, directo, sero1, sero2, sero3, clasificacion)
+
+# Comparar con la clasificación manual cargada en el sistema.
+# Donde no coinciden (por ej. "Confirmado" vs "Caso sospechoso"), conviene
+# mirar el caso: puede ser un error de carga o un límite de esta regla.
+clas_cg |> count(clasificacion, clasificacion_manual_del_caso)
+
+# Mirar en detalle los casos "A revisar", con todos sus datos crudos
+clas_cg |>
+  filter(clasificacion == "A revisar") |>
+  select(id_evento_caso, mayor_10m, clasificacion) |>
+  left_join(ChCongenito_caso, by = "id_evento_caso") |>
+  View()
+
+
+# 9.5 Guardar (opcional)
+# write_csv(clas_cg, here("output", "ChCongenito_clasificacion.csv"))
+
+
+
+# 9.6 Si la base tiene FECHA DE NACIMIENTO ---------------------------------
+# Con fecha de nacimiento se calcula la edad real del bebé en la última
+# muestra, sin depender del grupo etario ni de la fecha de apertura.
+# Hay que cambiar TRES cosas (el resto del script queda igual):
+#
+# (1) Sección 5.5: agregar la fecha a las variables del caso.
+#     Después de clean_names() la columna se llama fecha_nacimiento, y la
+#     sección 3.2 ya la pasa a fecha porque empieza con "fecha".
+#     Antes, verificá en la tabla de 5.5 que dé máximo 1.
+#
+#     cols_caso_cg <- c(cols_caso_cg, "fecha_nacimiento")
+#
+#     (y volvé a correr la función de la sección 7)
+#
+# (2) Sección 9.3, PASO 0: reemplazar meses_desde_apertura y mayor_10m por:
+#
+#     edad_meses = interval(fecha_nacimiento, fecha_ultima_muestra) %/% months(1),
+#     mayor_10m = case_when(
+#       edad_meses >= 10 ~ "Sí",
+#       edad_meses <  10 ~ "No",
+#       # Si a algún caso le falta la fecha de nacimiento, se usa el grupo
+#       # etario como respaldo (por eso conviene dejar la 9.1):
+#       grupo_etario_diagnostico %in% grupos_mayores_10m ~ "Sí",
+#       TRUE ~ "No se sabe"
+#     ),
+#
+# (3) Sección 9.3, select(): cambiar fecha_apertura y meses_desde_apertura
+#     por fecha_nacimiento y edad_meses, para ver con qué edad se clasificó.
+#
+# Los PASOS 1 a 3 y la sección 9.4 no cambian: la clasificación solo usa
+# mayor_10m, no importa cómo se calculó.
