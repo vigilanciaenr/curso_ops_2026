@@ -1,5 +1,5 @@
 # =========================================================================
-# SÍFILIS CONGÉNITA
+# SÍFILIS CONGÉNITA Y SÍFILIS EN EMBARAZADAS
 # Limpieza, calidad y paso de multirregistro a una fila por id_evento_caso
 # =========================================================================
 #
@@ -11,17 +11,27 @@
 #   4. Completitud de las variables (tabla semáforo)
 #   5. Preparar la base multirregistro
 #   6. PASO 1 - FUNCIÓN: una fila por caso, con las pruebas en columnas
-#   7. PASO 2 - FUNCIÓN: indicadores treponémicos y no treponémicos
-#   8. Aplicar los dos pasos y verificar
-#   9. Clasificación (ejemplo)
+#   7. PASO 1 - Aplicar la función
+#   8. PASO 2 - Indicadores treponémicos y no treponémicos
+#   9. Unir los dos pasos y verificar
+#  10. Clasificación (ejemplo)
 #
 # LA IDEA
-#   - "pruebas" (sección 5) es la tabla de detalle: una fila por prueba.
-#   - Paso 1 la reordena en una fila por caso, con cada prueba en columnas
-#     (m1_fecha, m1_VDRL_resultado...). No toma decisiones: solo reordena.
+#   - Trabajamos las dos bases EN PARALELO: cada paso se hace primero para
+#     congénito y después, con el mismo código, para embarazadas.
+#   - Los objetos llevan un sufijo que dice de qué base son:
+#       _cg  -> sífilis congénita
+#       _emb -> sífilis en embarazadas
+#   - Lo que vale para las dos (diccionarios, umbrales, la función) se
+#     define UNA sola vez. Si hay que cambiar un criterio, se cambia ahí.
+#   - "pruebas_cg" y "pruebas_emb" (sección 5) son las tablas de detalle:
+#     una fila por prueba.
+#   - Paso 1 (función) las reordena en una fila por caso, con cada prueba en
+#     columnas (m1_fecha, m1_VDRL_resultado...). No toma decisiones.
 #   - Paso 2 calcula, también por caso, si hubo alguna treponémica o no
 #     treponémica reactiva y en qué fecha. Acá están los criterios de análisis.
-#   - Al final se unen por id_evento_caso en una sola tabla.
+#   - Al final se unen por id_evento_caso en una sola tabla por base:
+#     SifilisCongenito_caso y SifilisEmbarazadas_caso.
 #
 # VOCABULARIO QUE USAMOS EN ESTE SCRIPT
 #   - Caso          : cada id_evento_caso (una notificación de una persona para
@@ -57,16 +67,17 @@ pacman::p_load(
 # 1. Importación de los datos ----------------------------------------------
 # -------------------------------------------------------------------------
 
-# Listamos los archivos CSV de la carpeta "data".
-#   pattern = "\\.csv$" -> solo los que terminan en .csv
+# Listamos los archivos de la carpeta "data" cuyo nombre contiene "Sifilis".
+#   pattern = "Sifilis" -> solo esos archivos
 #   full.names = TRUE   -> con la ruta completa, para poder abrirlos
-archivos <- list.files(here("data"), pattern = "\\.csv$", full.names = TRUE)
+archivos_sifilis <- list.files(here("data"), pattern = "Sifilis", full.names = TRUE)
 
 # Importamos todos a la vez. Cada archivo queda en el Environment como un
-# objeto con el nombre del archivo (sin la extensión).
+# objeto con el nombre del archivo (sin la extensión):
+#   SifilisCongenito_curso y SifilisEmbarazadas_curso
 # Precaución: los nombres de archivo no deben tener espacios ni empezar con
 # un número, porque se usan como nombres de objeto.
-import_list(archivos, na.strings = c("", "NA")) |>
+import_list(archivos_sifilis, na.strings = c("", "NA")) |>
   list2env(envir = .GlobalEnv)
 
 
@@ -77,9 +88,11 @@ import_list(archivos, na.strings = c("", "NA")) |>
 
 # Cantidad de faltantes por variable
 gg_miss_var(SifilisCongenito_curso)
+gg_miss_var(SifilisEmbarazadas_curso)
 
 # Resumen completo: tipo de cada variable, faltantes, valores
 skim(SifilisCongenito_curso)
+skim(SifilisEmbarazadas_curso)
 
 
 
@@ -104,15 +117,20 @@ SifilisCongenito_curso |>
 names(SifilisCongenito_curso)   # ...los nombres siguen igual
 
 # ...para que el cambio quede, hay que asignarlo con <-
-SifilisCongenito_curso <- SifilisCongenito_curso |>
-  clean_names()
+SifilisCongenito_curso   <- SifilisCongenito_curso   |> clean_names()
+SifilisEmbarazadas_curso <- SifilisEmbarazadas_curso |> clean_names()
 
 names(SifilisCongenito_curso)   # ahora sí cambiaron
+names(SifilisEmbarazadas_curso)
 
 # Desde acá, TODOS los nombres van en minúscula y sin tildes.
 unique(SifilisCongenito_curso$resultado)
 unique(SifilisCongenito_curso$determinacion)
 unique(SifilisCongenito_curso$tecnica)
+
+unique(SifilisEmbarazadas_curso$resultado)
+unique(SifilisEmbarazadas_curso$determinacion)
+unique(SifilisEmbarazadas_curso$tecnica)
 
 
 # 3.2 Fechas --------------------------------------------------------------
@@ -122,14 +140,25 @@ SifilisCongenito_curso |>
   select(starts_with("fecha")) |>
   sapply(class)
 
+SifilisEmbarazadas_curso |>
+  select(starts_with("fecha")) |>
+  sapply(class)
+
 # Convertimos a fecha solo las que son texto (dd/mm/aaaa).
 # where(is.character) evita pasarle dmy() a una columna que ya es fecha,
 # porque eso la dejaría toda en NA.
 SifilisCongenito_curso <- SifilisCongenito_curso |>
   mutate(across(starts_with("fecha") & where(is.character), dmy))
 
+SifilisEmbarazadas_curso <- SifilisEmbarazadas_curso |>
+  mutate(across(starts_with("fecha") & where(is.character), dmy))
+
 # Verificamos que ahora sean de tipo Date
 SifilisCongenito_curso |>
+  select(starts_with("fecha")) |>
+  sapply(class)
+
+SifilisEmbarazadas_curso |>
   select(starts_with("fecha")) |>
   sapply(class)
 
@@ -142,23 +171,33 @@ SifilisCongenito_curso <- SifilisCongenito_curso |>
            str_replace_all("d¿as", "días") |>
            str_replace_all("a¿os", "años"))
 
+SifilisEmbarazadas_curso <- SifilisEmbarazadas_curso |>
+  mutate(grupo_etario_diagnostico = grupo_etario_diagnostico |>
+           str_replace_all("d¿as", "días") |>
+           str_replace_all("a¿os", "años"))
+
+# Verificar: no tendría que quedar ningún "¿"
+unique(SifilisCongenito_curso$grupo_etario_diagnostico)
+unique(SifilisEmbarazadas_curso$grupo_etario_diagnostico)
+
 
 
 # -------------------------------------------------------------------------
 # 4. Completitud de las variables (tabla semáforo) -------------------------
 # -------------------------------------------------------------------------
 
-# OJO: esta base es multirregistro (varias filas por caso). La completitud se
-# calcula sobre FILAS. Para las variables del caso (edad, sexo...) conviene
-# calcularla también sobre la tabla de una fila por caso (sección 8), porque
+# OJO: estas bases son multirregistro (varias filas por caso). La completitud
+# se calcula sobre FILAS. Para las variables del caso (edad, sexo...) conviene
+# calcularla también sobre la tabla de una fila por caso (sección 9), porque
 # acá los casos con más pruebas pesan más.
 
-# Umbrales del semáforo (ajustalos a tu criterio)
+# Umbrales del semáforo (ajustalos a tu criterio). Valen para las dos bases.
 umbral_verde    <- 0.95   # >= 95 %  -> verde
 umbral_amarillo <- 0.80   # 80-95 %  -> amarillo; < 80 % -> rojo
 
-# 4.1 Completitud por variable (NA, "" y espacios cuentan como faltante)
-completitud <- map_dfr(names(SifilisCongenito_curso), function(v) {
+
+# 4.1 CONGÉNITO: completitud por variable (NA, "" y espacios cuentan como faltante)
+completitud_cg <- map_dfr(names(SifilisCongenito_curso), function(v) {
   x     <- SifilisCongenito_curso[[v]]
   x_chr <- str_trim(as.character(x))
   
@@ -186,8 +225,8 @@ completitud <- map_dfr(names(SifilisCongenito_curso), function(v) {
   ) |>
   arrange(pct)   # las variables más incompletas arriba
 
-# 4.2 Tabla semáforo
-tabla_semaforo <- completitud |>
+# 4.2 CONGÉNITO: tabla semáforo
+tabla_semaforo_cg <- completitud_cg |>
   gt() |>
   tab_header(
     title    = "Completitud del registro por variable",
@@ -224,12 +263,86 @@ tabla_semaforo <- completitud |>
            "%. Se consideran faltantes NA, celdas vacías y solo espacios.")
   )
 
-tabla_semaforo   # se muestra en el panel Viewer de RStudio
+tabla_semaforo_cg   # se muestra en el panel Viewer de RStudio
 
-# 4.3 Exportar (opcional)
-# gtsave(tabla_semaforo, "semaforo_completitud_sifilis.html")
-# gtsave(tabla_semaforo, "semaforo_completitud_sifilis.png")   # requiere webshot2
-# writexl::write_xlsx(completitud, "completitud_sifilis.xlsx")
+
+# 4.3 EMBARAZADAS: completitud por variable
+# Es el mismo código que en 4.1, cambiando la base y el nombre del resultado.
+completitud_emb <- map_dfr(names(SifilisEmbarazadas_curso), function(v) {
+  x     <- SifilisEmbarazadas_curso[[v]]
+  x_chr <- str_trim(as.character(x))
+  
+  n_total  <- length(x)
+  n_na     <- sum(is.na(x))
+  n_vacios <- sum(!is.na(x_chr) & x_chr == "")
+  n_compl  <- n_total - n_na - n_vacios
+  
+  tibble(
+    variable    = v,
+    tipo        = class(x)[1],
+    n_total     = n_total,
+    n_NA        = n_na,
+    n_vacios    = n_vacios,
+    n_completos = n_compl,
+    pct         = n_compl / n_total
+  )
+}) |>
+  mutate(
+    estado = case_when(
+      pct >= umbral_verde    ~ "🟢 Completo",
+      pct >= umbral_amarillo ~ "🟡 Parcial",
+      TRUE                   ~ "🔴 Crítico"
+    )
+  ) |>
+  arrange(pct)
+
+# 4.4 EMBARAZADAS: tabla semáforo (mismo formato que 4.2)
+tabla_semaforo_emb <- completitud_emb |>
+  gt() |>
+  tab_header(
+    title    = "Completitud del registro por variable",
+    subtitle = paste0("Notificación de Sífilis en Embarazadas (n = ",
+                      nrow(SifilisEmbarazadas_curso), " registros)")
+  ) |>
+  cols_label(
+    variable    = "Variable",
+    tipo        = "Tipo",
+    n_total     = "N total",
+    n_NA        = "NA",
+    n_vacios    = "Vacíos (\"\")",
+    n_completos = "Completos",
+    pct         = "% completo",
+    estado      = "Estado"
+  ) |>
+  fmt_percent(columns = pct, decimals = 1) |>
+  tab_style(
+    style     = list(cell_fill(color = "#C6EFCE"), cell_text(color = "#006100")),
+    locations = cells_body(columns = c(pct, estado), rows = pct >= umbral_verde)
+  ) |>
+  tab_style(
+    style     = list(cell_fill(color = "#FFEB9C"), cell_text(color = "#9C5700")),
+    locations = cells_body(columns = c(pct, estado),
+                           rows = pct >= umbral_amarillo & pct < umbral_verde)
+  ) |>
+  tab_style(
+    style     = list(cell_fill(color = "#FFC7CE"), cell_text(color = "#9C0006")),
+    locations = cells_body(columns = c(pct, estado), rows = pct < umbral_amarillo)
+  ) |>
+  tab_source_note(
+    paste0("Criterio: verde ≥ ", umbral_verde * 100, "%, amarillo ≥ ",
+           umbral_amarillo * 100, "%, rojo < ", umbral_amarillo * 100,
+           "%. Se consideran faltantes NA, celdas vacías y solo espacios.")
+  )
+
+tabla_semaforo_emb
+
+
+# 4.5 Exportar (opcional)
+# gtsave(tabla_semaforo_cg,  "semaforo_completitud_sifilis_cg.html")
+# gtsave(tabla_semaforo_emb, "semaforo_completitud_sifilis_emb.html")
+# gtsave(tabla_semaforo_cg,  "semaforo_completitud_sifilis_cg.png")   # requiere webshot2
+# writexl::write_xlsx(list(congenito = completitud_cg, embarazadas = completitud_emb),
+#                     "completitud_sifilis.xlsx")                     # una hoja por base
 
 
 
@@ -245,52 +358,80 @@ tabla_semaforo   # se muestra en el panel Viewer de RStudio
 # En esta sección NO cambiamos la estructura (sigue siendo una fila por
 # prueba) y NO tomamos decisiones de vigilancia. Solo dejamos la base prolija.
 
-# 5.1 Copia intacta de la base, para poder comparar siempre contra ella
-base_sifilis <- SifilisCongenito_curso
 
-nrow(base_sifilis)                       # filas (pruebas)
-n_distinct(base_sifilis$id_evento_caso)  # casos
+# 5.1 Copia intacta de cada base, para poder comparar siempre contra ella --
+base_original_cg  <- SifilisCongenito_curso
+base_original_emb <- SifilisEmbarazadas_curso
+
+nrow(base_original_cg)                       # filas (pruebas)
+n_distinct(base_original_cg$id_evento_caso)  # casos
+
+nrow(base_original_emb)
+n_distinct(base_original_emb$id_evento_caso)
 
 
 # 5.2 Duplicados exactos --------------------------------------------------
 # Filas idénticas en TODAS las columnas: son copias, no información nueva.
-n_duplicados <- sum(duplicated(base_sifilis))
-n_duplicados
+sum(duplicated(base_original_cg))
+sum(duplicated(base_original_emb))
 
-pruebas <- base_sifilis |> distinct()
+pruebas_cg  <- base_original_cg  |> distinct()
+pruebas_emb <- base_original_emb |> distinct()
 
 
 # 5.3 Nombres cortos de técnica -------------------------------------------
 # "Inmunocromatografía" o "TP-PA" darían nombres de columna incómodos
 # (el guion obliga a usar ` `). Creamos una columna nueva con un nombre
 # corto y dejamos la original sin tocar.
+# El diccionario vale para las dos bases: si aparece una técnica nueva,
+# se agrega acá.
 nombres_tecnica <- c(
   "VDRL"                 = "VDRL",
   "USR"                  = "USR",
   "TP-PA"                = "TPPA",
   "Quimioluminiscencia"  = "QL",
   "EIA"                  = "EIA",
+  "Electroquimioluminiscencia" = "ECLIA",
   "Inmunocromatografía"  = "IC"
 )
 
 # nombres_tecnica[tecnica] busca el nombre corto de cada técnica.
 # Si una técnica no está en la lista, coalesce() deja el nombre original.
-pruebas <- pruebas |>
+pruebas_cg <- pruebas_cg |>
   mutate(tecnica_corta = coalesce(unname(nombres_tecnica[as.character(tecnica)]),
                                   tecnica))
 
-# Verificar la equivalencia
-pruebas |> count(tecnica, tecnica_corta)
+pruebas_emb <- pruebas_emb |>
+  mutate(tecnica_corta = coalesce(unname(nombres_tecnica[as.character(tecnica)]),
+                                  tecnica))
+
+# Verificar la equivalencia: si en tecnica_corta ves un nombre largo, esa
+# técnica no está en el diccionario (o está escrita distinto).
+pruebas_cg  |> count(tecnica, tecnica_corta)
+pruebas_emb |> count(tecnica, tecnica_corta)
 
 # Técnica y determinación: la determinación se conserva en la tabla final,
 # al lado del resultado de cada técnica. Acá vemos cómo se combinan.
-pruebas |> count(tecnica, determinacion)
+pruebas_cg  |> count(tecnica, determinacion)
+pruebas_emb |> count(tecnica, determinacion)
 
 
 # 5.4 Resultado simplificado ----------------------------------------------
 # Unificamos en Reactivo / No reactivo. Las diluciones ("Reactivo 8 dils")
 # pasan a "Reactivo". Creamos una columna nueva y dejamos "resultado" sin tocar.
-pruebas <- pruebas |>
+pruebas_cg <- pruebas_cg |>
+  mutate(resultado_simple = case_when(
+    str_detect(resultado, "^Reactivo")          ~ "Reactivo",      # incluye todas las diluciones
+    resultado %in% c("No reactivo", "Negativo") ~ "No reactivo",
+    resultado == "No procesada"                 ~ "No procesada",  # ⚠️ a decidir
+    is.na(resultado)                            ~ NA_character_,
+    TRUE                                        ~ "REVISAR"        # valores nuevos
+  ))
+
+# En embarazadas usamos el mismo criterio. Si aparecen valores que no están
+# en la lista, van a quedar como "REVISAR": decidí a qué categoría van y
+# agregalos acá.
+pruebas_emb <- pruebas_emb |>
   mutate(resultado_simple = case_when(
     str_detect(resultado, "^Reactivo")          ~ "Reactivo",      # incluye todas las diluciones
     resultado %in% c("No reactivo", "Negativo") ~ "No reactivo",
@@ -300,19 +441,20 @@ pruebas <- pruebas |>
   ))
 
 # Verificar la equivalencia
-pruebas |> count(resultado, resultado_simple)
+pruebas_cg  |> count(resultado, resultado_simple)
+pruebas_emb |> count(resultado, resultado_simple)
 
 
 # 5.5 Tipo de prueba: treponémica / no treponémica -------------------------
 # Es la distinción que después vamos a necesitar para clasificar.
-# La asignamos según la DETERMINACIÓN (lo que mide la prueba), con el mismo
-# criterio que el script de sífilis en embarazo:
+# La asignamos según la DETERMINACIÓN (lo que mide la prueba):
 #   - No treponémica: anticuerpos inespecíficos (reaginas)
 #   - Treponémica: anticuerpos contra T. pallidum, o la bacteria / su ADN
 # Si aparece una determinación que no está en la lista, tipo_prueba queda NA
 # (no se descarta): se cuenta en sin_tipo_n y hay que revisarla.
 # ⚠️ Los nombres tienen que coincidir EXACTO con los de la base
-#    (tildes y mayúsculas incluidas): compará con unique(pruebas$determinacion).
+#    (tildes y mayúsculas incluidas): compará con unique(pruebas_cg$determinacion).
+# El diccionario vale para las dos bases.
 tipo_por_determinacion <- c(
   "Anticuerpos anti-Treponema pallidum"             = "Treponemica",
   "Anticuerpos IgG anti-Treponema pallidum"         = "Treponemica",
@@ -325,33 +467,60 @@ tipo_por_determinacion <- c(
   "Anticuerpos Inespecíficos Reaginas IgG y/o IgM"  = "No treponemica"
 )
 
-pruebas <- pruebas |>
+pruebas_cg <- pruebas_cg |>
+  mutate(tipo_prueba = unname(tipo_por_determinacion[determinacion]))
+
+pruebas_emb <- pruebas_emb |>
   mutate(tipo_prueba = unname(tipo_por_determinacion[determinacion]))
 
 # Verificar: cada determinación con su tipo (no debería quedar NA salvo
 # donde la determinación está vacía)
-pruebas |> count(determinacion, tipo_prueba)
+pruebas_cg  |> count(determinacion, tipo_prueba)
+pruebas_emb |> count(determinacion, tipo_prueba)
 
 # Control cruzado con la técnica: VDRL y USR tendrían que ser
 # "No treponemica"; TPPA, QL, EIA e IC, "Treponemica"
-pruebas |> count(tecnica_corta, tipo_prueba)
+pruebas_cg  |> count(tecnica_corta, tipo_prueba)
+pruebas_emb |> count(tecnica_corta, tipo_prueba)
 
 
 # 5.6 Dilución ------------------------------------------------------------
 # Las no treponémicas informan un título ("Reactivo 8 dils"). Lo guardamos
 # como número para no perderlo al simplificar el resultado.
 # "\\d+(?= dils)" = el número que está justo antes de " dils".
-pruebas <- pruebas |>
+pruebas_cg <- pruebas_cg |>
   mutate(dilucion = as.numeric(str_extract(resultado, "\\d+(?= dils)")))
 
-pruebas |> count(resultado, dilucion)
+pruebas_emb <- pruebas_emb |>
+  mutate(dilucion = as.numeric(str_extract(resultado, "\\d+(?= dils)")))
+
+pruebas_cg  |> count(resultado, dilucion)
+pruebas_emb |> count(resultado, dilucion)
 
 
 # 5.7 Variables del caso --------------------------------------------------
 # Son las que tienen un solo valor por caso (se repiten igual en todas sus
 # filas). Las de laboratorio (fecha_de_toma_de_muestra, tecnica,
 # determinacion, resultado, semana_epi_muestra) NO van acá.
-cols_caso <- c(
+# Se le pasan a la función (sección 7).
+cols_caso_cg <- c(
+  # Persona
+  "nro_doc", "sexo_legal", "grupo_etario_diagnostico",
+  "provincia_residencia", "departamento_residencia",
+  # Notificación
+  "evento", "fecha_apertura", "semana_epi_apertura", "fecha_consulta",
+  "fecha_de_inicio_de_sintomas", "establecimiento_de_carga",
+  "clasificacion_manual_del_caso",
+  # Evolución
+  "internado", "fecha_internacion",
+  "cuidados_intensivos", "fecha_cuidado_intensivo",
+  "fallecido", "fecha_fallecimiento", "causa_fallecimiento_asociada"
+)
+
+# ⚠️ EMBARAZADAS: arrancamos con la misma lista que congénito. Si el control
+# de abajo muestra alguna variable que cambia dentro de un caso, sacala
+# de esta lista (sin tocar la de congénito).
+cols_caso_emb <- c(
   # Persona
   "nro_doc", "sexo_legal", "grupo_etario_diagnostico",
   "provincia_residencia", "departamento_residencia",
@@ -366,27 +535,49 @@ cols_caso <- c(
 )
 
 # ¿Hay alguna que NO exista en la base? Tiene que dar character(0)
-setdiff(cols_caso, names(pruebas))
+setdiff(cols_caso_cg,  names(pruebas_cg))
+setdiff(cols_caso_emb, names(pruebas_emb))
 
-# ¿Hay alguna que cambie dentro de un mismo caso? Tiene que dar 1 en todas.
-# Si alguna da 2 o más, no es una variable del caso: sacala de la lista.
-pruebas |>
+# ¿Hay alguna que cambie dentro de un mismo caso?
+#   1) Por caso, contamos cuántos valores distintos tiene cada variable.
+#   2) Nos quedamos con el máximo de cada variable.
+#   3) Lo pasamos a formato largo y filtramos las que dan más de 1.
+# Tiene que dar 0 filas. Si aparece alguna, no es una variable del caso:
+# sacala de la lista. (n_distinct cuenta NA como un valor más.)
+pruebas_cg |>
   group_by(id_evento_caso) |>
-  summarise(across(all_of(cols_caso), n_distinct)) |>
-  summarise(across(-id_evento_caso, max))
+  summarise(across(all_of(cols_caso_cg), n_distinct)) |>
+  summarise(across(-id_evento_caso, max)) |>
+  pivot_longer(everything(), names_to = "variable", values_to = "max_valores_por_caso") |>
+  filter(max_valores_por_caso > 1)
+
+pruebas_emb |>
+  group_by(id_evento_caso) |>
+  summarise(across(all_of(cols_caso_emb), n_distinct)) |>
+  summarise(across(-id_evento_caso, max)) |>
+  pivot_longer(everything(), names_to = "variable", values_to = "max_valores_por_caso") |>
+  filter(max_valores_por_caso > 1)
 
 
 # 5.8 Controles -----------------------------------------------------------
-nrow(base_sifilis)                  # filas originales
-nrow(pruebas)                       # filas después de sacar duplicados
-n_distinct(pruebas$id_evento_caso)  # casos: tiene que dar lo mismo que en 5.1
+nrow(base_original_cg)                  # filas originales
+nrow(pruebas_cg)                        # filas después de sacar duplicados
+n_distinct(pruebas_cg$id_evento_caso)   # casos: tiene que dar lo mismo que en 5.1
 
+nrow(base_original_emb)
+nrow(pruebas_emb)
+n_distinct(pruebas_emb$id_evento_caso)
 
 
 
 # -------------------------------------------------------------------------
 # 6. PASO 1 - FUNCIÓN: una fila por caso, con las pruebas en columnas ---
 # -------------------------------------------------------------------------
+#
+# ¿POR QUÉ ESTE PASO ES UNA FUNCIÓN Y EL RESTO NO?
+#   Es el único paso que es exactamente igual para cualquier evento y que
+#   no hay que editar: solo cambia de lugar los datos. Lo que sí se edita
+#   (diccionarios, criterios de análisis) queda afuera, a la vista.
 #
 # QUÉ HACE
 #   Toma la base multirregistro (una fila por prueba) y devuelve una tabla
@@ -475,7 +666,7 @@ reordenar_por_caso <- function(base, cols_caso, col_resultado = "resultado_simpl
   
   # Control: si quedaron más filas que casos, alguna variable de cols_caso
   # cambia dentro de un mismo caso. La función frena en vez de elegir un
-  # valor. (El control de la sección 5.5 muestra cuál es.)
+  # valor. (El control de la sección 5.7 muestra cuál es.)
   if (nrow(casos) != n_distinct(base$id_evento_caso)) {
     stop("Alguna variable de cols_caso cambia dentro de un mismo caso. Revisala.")
   }
@@ -591,22 +782,46 @@ reordenar_por_caso <- function(base, cols_caso, col_resultado = "resultado_simpl
           "Casos con una técnica repetida en la misma muestra (unidos con ';'): ",
           length(ids_revision))
   
-  list(data = final, ids_revision = ids_revision)
+  final
 }
 
 
 
 # -------------------------------------------------------------------------
-# 7. PASO 2 - FUNCIÓN: indicadores treponémicos y no treponémicos ----------
+# 7. PASO 1 - Aplicar la función -------------------------------------------
+# -------------------------------------------------------------------------
+
+sifilis_caso_cg  <- reordenar_por_caso(pruebas_cg,  cols_caso = cols_caso_cg,
+                                   col_resultado = "resultado")
+
+sifilis_caso_emb <- reordenar_por_caso(pruebas_emb, cols_caso = cols_caso_emb,
+                                   col_resultado = "resultado")
+
+# Casos con la misma técnica repetida en la misma muestra (misma fecha).
+# En la tabla por caso, esos valores quedaron unidos con ";".
+revision_cg <- pruebas_cg |>
+  filter(!(is.na(tecnica_corta) & is.na(resultado))) |>
+  count(id_evento_caso, fecha_de_toma_de_muestra, tecnica_corta, name = "veces") |>
+  filter(veces > 1)
+
+revision_emb <- pruebas_emb |>
+  filter(!(is.na(tecnica_corta) & is.na(resultado))) |>
+  count(id_evento_caso, fecha_de_toma_de_muestra, tecnica_corta, name = "veces") |>
+  filter(veces > 1)
+
+
+# -------------------------------------------------------------------------
+# 8. PASO 2 - Indicadores treponémicos y no treponémicos --------------------
 # -------------------------------------------------------------------------
 #
-# QUÉ HACE
-#   Calcula, para cada caso, un resumen de sus pruebas por tipo. Se calcula
-#   sobre la tabla multirregistro ("pruebas"), donde el tipo y el resultado
-#   están en una sola columna. Sobre las columnas m1_..., m2_... habría que
-#   recorrer todas las técnicas de todas las muestras.
+# QUÉ HACEMOS
+#   Calculamos, para cada caso, un resumen de sus pruebas por tipo. Lo
+#   calculamos sobre la tabla multirregistro (pruebas_cg / pruebas_emb),
+#   donde el tipo y el resultado están en una sola columna. Sobre las
+#   columnas m1_..., m2_... habría que recorrer todas las técnicas de todas
+#   las muestras.
 #
-# QUÉ COLUMNAS DEVUELVE (una fila por caso)
+# QUÉ COLUMNAS SALEN (una fila por caso)
 #   trep_n                : cuántas pruebas treponémicas tiene (0 = ninguna)
 #   trep_reactiva         : ¿alguna treponémica fue reactiva? (TRUE / FALSE)
 #   trep_fecha_reactiva   : fecha de toma de muestra de la primera
@@ -619,137 +834,168 @@ reordenar_por_caso <- function(base, cols_caso, col_resultado = "resultado_simpl
 #   sin_tipo_n            : pruebas con resultado pero sin tipo (determinación
 #                           vacía o que no está en el diccionario: revisar)
 #
-# CRITERIOS (si hay que cambiar alguno, se cambia acá)
-#   - El tipo sale de tipo_prueba (sección 5.5, según la determinación).
-#   - "Reactiva" = resultado_simple == "Reactivo" (sección 5.4), o sea
+# CRITERIOS (si hay que cambiar alguno, se cambia acá, en las dos bases)
+#   - El tipo sale de tipo_prueba (5.5, según la determinación).
+#   - "Reactiva" = resultado_simple == "Reactivo" (5.4), o sea
 #     cualquier "Reactivo", con o sin diluciones.
 #   - Es "alguna vez reactiva": si una VDRL fue reactiva y un control
 #     posterior no, cuenta como reactiva. La secuencia completa está en las
 #     columnas del paso 1.
 #   - La fecha que se usa es la de toma de muestra.
+#
+# CÓMO SE LEE EL CÓDIGO
+#   1) mutate(): tres columnas TRUE/FALSE por prueba: ¿es treponémica?,
+#      ¿es no treponémica?, ¿fue reactiva?
+#      %in% en vez de == para que los NA den FALSE y no NA.
+#   2) group_by() + summarise(): una fila por caso.
+#      - sum() de TRUE/FALSE cuenta los TRUE; any() dice si hay al menos uno.
+#      - x[condición] se queda solo con los valores que cumplen la condición.
+#        Ej.: fecha_de_toma_de_muestra[es_trep & es_reactiva] = las fechas
+#        de las treponémicas reactivas de ese caso.
+#      - Primera fecha: sort() ordena de menor a mayor (y saca los NA) y
+#        first() toma la primera. Si el caso no tiene ninguna, da NA.
+#        (min() en ese caso daría Inf y un warning.)
+#      - Dilución máxima: igual, pero con last() (el último = el mayor).
+#   Los TRUE/FALSE del paso 1 se crean dentro de la cadena con |>, así no
+#   se agregan a pruebas_cg ni a pruebas_emb.
 # -------------------------------------------------------------------------
 
-indicadores_lab <- function(pruebas) {
-  
-  # ---- Funciones auxiliares ------------------------------------------------
-  # Primera fecha de un conjunto; NA si no hay ninguna (min() daría Inf)
-  primera_fecha <- function(f) {
-    if (all(is.na(f))) as.Date(NA) else min(f, na.rm = TRUE)
-  }
-  # Valor máximo; NA si no hay ninguno (max() daría -Inf)
-  max_o_na <- function(x) {
-    if (all(is.na(x))) NA_real_ else max(x, na.rm = TRUE)
-  }
-  
-  
-  # ---- PASO A. Marcar cada prueba ------------------------------------------
-  # Tres columnas TRUE/FALSE que responden: ¿es treponémica?, ¿es no
-  # treponémica?, ¿fue reactiva?
-  # %in% en vez de == para que los NA den FALSE y no NA.
-  pruebas <- pruebas |>
-    mutate(es_trep     = tipo_prueba %in% "Treponemica",
-           es_notrep   = tipo_prueba %in% "No treponemica",
-           es_reactiva = resultado_simple %in% "Reactivo")
-  
-  
-  # ---- PASO B. Resumir por caso --------------------------------------------
-  # sum() de TRUE/FALSE cuenta los TRUE; any() dice si hay al menos uno.
-  # x[condición] se queda solo con las filas que cumplen la condición.
-  pruebas |>
-    group_by(id_evento_caso) |>
-    summarise(
-      # Treponémicas
-      trep_n              = sum(es_trep),
-      trep_reactiva       = any(es_trep & es_reactiva),
-      trep_fecha_reactiva = primera_fecha(fecha_de_toma_de_muestra[es_trep & es_reactiva]),
-      
-      # No treponémicas
-      notrep_n              = sum(es_notrep),
-      notrep_reactiva       = any(es_notrep & es_reactiva),
-      notrep_fecha_reactiva = primera_fecha(fecha_de_toma_de_muestra[es_notrep & es_reactiva]),
-      notrep_dilucion_max   = max_o_na(dilucion[es_notrep]),
-      
-      # Pruebas sin tipo
-      sin_tipo_n = sum(is.na(tipo_prueba) & !is.na(resultado)),
-      
-      .groups = "drop"
-    )
-}
+# 8.1 CONGÉNITO
+indicadores_cg <- pruebas_cg |>
+  mutate(es_trep     = tipo_prueba %in% "Treponemica",
+         es_notrep   = tipo_prueba %in% "No treponemica",
+         es_reactiva = resultado_simple %in% "Reactivo") |>
+  group_by(id_evento_caso) |>
+  summarise(
+    # Treponémicas
+    trep_n              = sum(es_trep),
+    trep_reactiva       = any(es_trep & es_reactiva),
+    trep_fecha_reactiva = first(sort(fecha_de_toma_de_muestra[es_trep & es_reactiva])),
+    
+    # No treponémicas
+    notrep_n              = sum(es_notrep),
+    notrep_reactiva       = any(es_notrep & es_reactiva),
+    notrep_fecha_reactiva = first(sort(fecha_de_toma_de_muestra[es_notrep & es_reactiva])),
+    notrep_dilucion_max   = last(sort(dilucion[es_notrep])),
+    
+    # Pruebas sin tipo
+    sin_tipo_n = sum(is.na(tipo_prueba) & !is.na(resultado))
+  )
+
+
+# 8.2 EMBARAZADAS (mismo código que 8.1, cambiando la base)
+indicadores_emb <- pruebas_emb |>
+  mutate(es_trep     = tipo_prueba %in% "Treponemica",
+         es_notrep   = tipo_prueba %in% "No treponemica",
+         es_reactiva = resultado_simple %in% "Reactivo") |>
+  group_by(id_evento_caso) |>
+  summarise(
+    # Treponémicas
+    trep_n              = sum(es_trep),
+    trep_reactiva       = any(es_trep & es_reactiva),
+    trep_fecha_reactiva = first(sort(fecha_de_toma_de_muestra[es_trep & es_reactiva])),
+    
+    # No treponémicas
+    notrep_n              = sum(es_notrep),
+    notrep_reactiva       = any(es_notrep & es_reactiva),
+    notrep_fecha_reactiva = first(sort(fecha_de_toma_de_muestra[es_notrep & es_reactiva])),
+    notrep_dilucion_max   = last(sort(dilucion[es_notrep])),
+    
+    # Pruebas sin tipo
+    sin_tipo_n = sum(is.na(tipo_prueba) & !is.na(resultado))
+  )
 
 
 
 # -------------------------------------------------------------------------
-# 8. Aplicar los dos pasos y verificar --------------------------------------
+# 9. Unir los dos pasos y verificar ----------------------------------------
 # -------------------------------------------------------------------------
 
-# 8.1 Paso 1: una fila por caso, con las pruebas en columnas
-# Usamos el resultado ORIGINAL ("resultado"), así las columnas conservan las
-# diluciones ("Reactivo 8 dils"). El resultado simplificado se usa en el paso 2.
-res <- reordenar_por_caso(pruebas, cols_caso = cols_caso, col_resultado = "resultado")
-
-res$ids_revision   # casos con la misma técnica repetida en una misma muestra
-
-
-# 8.2 Paso 2: indicadores por caso
-indicadores <- indicadores_lab(pruebas)
-
-
-# 8.3 Unir los dos pasos en una sola tabla
+# 9.1 Unir paso 1 y paso 2 en una sola tabla por base ---------------------
 # relocate() pone los indicadores adelante, después de n_pruebas, y deja las
 # columnas de cada muestra (m1_..., m2_...) al final.
-SifilisCongenito_caso <- res$data |>
-  left_join(indicadores, by = "id_evento_caso") |>
+SifilisCongenito_caso <- res_cg$data |>
+  left_join(indicadores_cg, by = "id_evento_caso") |>
+  relocate(starts_with("trep_"), starts_with("notrep_"), sin_tipo_n,
+           .after = n_pruebas)
+
+SifilisEmbarazadas_caso <- res_emb$data |>
+  left_join(indicadores_emb, by = "id_evento_caso") |>
   relocate(starts_with("trep_"), starts_with("notrep_"), sin_tipo_n,
            .after = n_pruebas)
 
 
-# 8.4 Verificaciones
+# 9.2 Verificaciones CONGÉNITO (todas tienen que dar TRUE) ----------------
 
 # Una fila por caso
-nrow(SifilisCongenito_caso) == n_distinct(pruebas$id_evento_caso)        # TRUE
+nrow(SifilisCongenito_caso) == n_distinct(pruebas_cg$id_evento_caso)
 
 # No se perdió ninguna prueba en el paso 1
 sum(SifilisCongenito_caso$n_pruebas) ==
-  nrow(filter(pruebas, !(is.na(tecnica) & is.na(resultado))))            # TRUE
+  nrow(filter(pruebas_cg, !(is.na(tecnica) & is.na(resultado))))
 
 # Las pruebas por tipo del paso 2 coinciden con la base multirregistro
-sum(SifilisCongenito_caso$trep_n)   == sum(pruebas$tipo_prueba %in% "Treponemica")     # TRUE
-sum(SifilisCongenito_caso$notrep_n) == sum(pruebas$tipo_prueba %in% "No treponemica")  # TRUE
+sum(SifilisCongenito_caso$trep_n)   == sum(pruebas_cg$tipo_prueba %in% "Treponemica")
+sum(SifilisCongenito_caso$notrep_n) == sum(pruebas_cg$tipo_prueba %in% "No treponemica")
 
 # Pruebas sin tipo: si hay, revisar el diccionario de la sección 5.5
 sum(SifilisCongenito_caso$sin_tipo_n)
 
 
-# 8.5 La tabla para empezar a clasificar
-SifilisCongenito_caso |> count(trep_reactiva, notrep_reactiva)
+# 9.3 Verificaciones EMBARAZADAS (todas tienen que dar TRUE) --------------
+
+nrow(SifilisEmbarazadas_caso) == n_distinct(pruebas_emb$id_evento_caso)
+
+sum(SifilisEmbarazadas_caso$n_pruebas) ==
+  nrow(filter(pruebas_emb, !(is.na(tecnica) & is.na(resultado))))
+
+sum(SifilisEmbarazadas_caso$trep_n)   == sum(pruebas_emb$tipo_prueba %in% "Treponemica")
+sum(SifilisEmbarazadas_caso$notrep_n) == sum(pruebas_emb$tipo_prueba %in% "No treponemica")
+
+sum(SifilisEmbarazadas_caso$sin_tipo_n)
 
 
-# 8.6 Mirar algunos casos
-SifilisCongenito_caso |> filter(n_pruebas == 0) |> View()                # sin estudios
-SifilisCongenito_caso |> filter(trep_reactiva, notrep_reactiva) |> View() # ambas reactivas
-SifilisCongenito_caso |> filter(sin_tipo_n > 0) |> View()                # pruebas sin tipo
+# 9.4 La tabla para empezar a clasificar ----------------------------------
+SifilisCongenito_caso   |> count(trep_reactiva, notrep_reactiva)
+SifilisEmbarazadas_caso |> count(trep_reactiva, notrep_reactiva)
+
+
+# 9.5 Mirar algunos casos -------------------------------------------------
+SifilisCongenito_caso |> filter(n_pruebas == 0) |> View()                  # sin estudios
+SifilisCongenito_caso |> filter(trep_reactiva, notrep_reactiva) |> View()  # ambas reactivas
+SifilisCongenito_caso |> filter(sin_tipo_n > 0) |> View()                  # pruebas sin tipo
+
+SifilisEmbarazadas_caso |> filter(n_pruebas == 0) |> View()
+SifilisEmbarazadas_caso |> filter(trep_reactiva, notrep_reactiva) |> View()
+SifilisEmbarazadas_caso |> filter(sin_tipo_n > 0) |> View()
 
 # Volver al detalle de un caso puntual en la tabla multirregistro:
-# pruebas |> filter(id_evento_caso == 1001) |> View()
+# pruebas_cg  |> filter(id_evento_caso == 1001) |> View()
+# pruebas_emb |> filter(id_evento_caso == 1001) |> View()
 
 
-# 8.7 Guardar la tabla (opcional)
-# write_csv(SifilisCongenito_caso, here("output", "SifilisCongenito_una_fila_por_caso.csv"))
+# 9.6 Guardar las tablas (opcional) ---------------------------------------
+# write_csv(SifilisCongenito_caso,   here("output", "SifilisCongenito_una_fila_por_caso.csv"))
+# write_csv(SifilisEmbarazadas_caso, here("output", "SifilisEmbarazadas_una_fila_por_caso.csv"))
 
 
 
 # -------------------------------------------------------------------------
-# 9. Clasificación (EJEMPLO: el criterio lo definís vos) --------------------
+# 10. Clasificación (EJEMPLO: el criterio lo definís vos) -------------------
 # -------------------------------------------------------------------------
 # Con la tabla por caso, clasificar es un case_when sobre dos columnas.
 # Este ejemplo usa el criterio del script de sífilis en embarazo:
 #   confirmado = treponémica Y no treponémica reactivas; probable = una sola.
-# Ajustá las condiciones a la definición de caso que corresponda.
+# En congénito la definición de caso es otra: ajustá las condiciones en
+# cada base por separado.
+#
+# Guardamos la clasificación en una tabla aparte (clas_emb), así la tabla
+# por caso queda con el dato crudo.
 #
 # fecha_diagnostico: la primera fecha de toma de muestra con alguna prueba
 # reactiva. pmin(..., na.rm = TRUE) toma la menor de las dos, ignorando NA.
 
-# SifilisCongenito_caso <- SifilisCongenito_caso |>
+# clas_emb <- SifilisEmbarazadas_caso |>
 #   mutate(
 #     clasificacion_lab = case_when(
 #       trep_reactiva & notrep_reactiva ~ "Confirmado",
@@ -761,4 +1007,4 @@ SifilisCongenito_caso |> filter(sin_tipo_n > 0) |> View()                # prueb
 #     anio_diagnostico  = year(fecha_diagnostico)
 #   )
 #
-# SifilisCongenito_caso |> count(anio_diagnostico, clasificacion_lab)
+# clas_emb |> count(anio_diagnostico, clasificacion_lab)
