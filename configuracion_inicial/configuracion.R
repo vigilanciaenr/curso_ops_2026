@@ -6,11 +6,10 @@
 #
 # CÓMO SE USA
 #   Se carga desde cada script de análisis con
-#     source(here("R", "configuracion.R"))
+#     source("diccionarios.R")
 #   Solo crea objetos (vectores y listas). No toca ningún dato.
 #
 # CÓMO ESTÁ ORDENADO
-#   0. Lo común a los tres eventos
 #   1. Chagas   (objetos que terminan en _ch)
 #   2. Sífilis  (objetos que terminan en _sf)
 #   3. VIH      (objetos que terminan en _vih)
@@ -44,11 +43,8 @@
 # 1. CHAGAS (_ch)
 # =========================================================================
 
-# 1a. Archivos -------------------------------------------------------------
-# Archivos de la carpeta data cuyo nombre empieza con "Ch"
-patron_archivos_ch <- "^Ch"
 
-# 1b. Diccionarios ----------------------------------------------------------
+# 1a. Diccionarios ----------------------------------------------------------
 
 # Técnica -> nombre corto (va a ser parte del nombre de columna: m1_HAI_...)
 # Una técnica que no esté acá conserva su nombre largo.
@@ -78,7 +74,7 @@ patrones_resultado_ch <- c(
 )
 
 
-# 1c. Columnas que se usan ----------------------------------------------------
+# 1b. Columnas que se usan ----------------------------------------------------
 
 #   FECHA DE NACIMIENTO (solo congénito) ----------------------------------
 # Se usa para saber si el bebé tenía 10 meses o más en la última muestra.
@@ -93,7 +89,6 @@ patrones_resultado_ch <- c(
 col_fecha_nacimiento_ch <- c()
 
 # Variables del CASO (un solo valor por caso). Se controlan en la sección
-# 5.4 del script de análisis (no pueden cambiar dentro de un caso).
 cols_caso_ch_cg <- c(
   "nro_doc", "sexo_legal", "edad_diagnostico", "grupo_etario_diagnostico",
   "departamento_residencia",
@@ -109,8 +104,7 @@ cols_caso_ch_emb <- c(
   "departamento_residencia",
   "evento", "fecha_apertura", "fecha_consulta", "establecimiento_de_carga",
   "clasificacion_manual_del_caso", "estadio_clinico", "tratamiento",
-  "dni_del_responsable_a_cargo", "clasificacion_manual_del_caso"
-)
+  "dni_del_responsable_a_cargo")
 
 # Columnas que, junto con la fecha, definen una MUESTRA.
 # En Chagas el mismo día se puede tomar suero y sangre entera: son dos muestras.
@@ -125,7 +119,11 @@ col_prueba_ch <- "tecnica"
 cols_resultado_ch <- c( "resultado_simple")
 
 
-# 1d. Criterios de clasificación ----------------------------------------------
+# Elegir la fecha para calcular los indicadores
+col_fecha_ref_ch  <- "fecha_apertura"
+
+
+# 1c. Criterios de clasificación ----------------------------------------------
 
 # Grupos de técnicas (con los nombres CORTOS de tecnicas_ch).
 # Se cuentan GRUPOS de serología, no técnicas: ELISA + QL positivos son el
@@ -150,15 +148,6 @@ estadio_descartado_ch <- c("Serología negativa por 2 técnicas a partir de 10 m
 meses_corte_ch <- 10
 
 
-# 1e. Tabla final ----------------------------------------------------------------
-orden_clas_ch <- c("Confirmado", "Sospechoso", "Descartado",
-                   "Sin laboratorio", "A revisar")
-
-notas_clas_ch <- c(
-  "Confirmado: método directo positivo, o 2 o más grupos de serología positivos (en congénito, desde los 10 meses).",
-  "Sospechoso: solo congénito; menor de 10 meses sin método directo positivo.",
-  "⚠️ Congénito: sin fecha de nacimiento, la edad se aproxima con la fecha de apertura."
-)
 
 
 
@@ -166,36 +155,33 @@ notas_clas_ch <- c(
 # 2. SÍFILIS (_sf)
 # =========================================================================
 
-# 2a. Archivos -------------------------------------------------------------
-patron_archivos_sf <- "Sifilis"
-# 2b. Diccionarios ----------------------------------------------------------
 
-# En sífilis las pruebas se agrupan por DETERMINACIÓN (lo que se midió), no
-# por técnica: para clasificar importa si es treponémica o no.
-# Determinación -> tipo de prueba.
+# 2a. Diccionarios ----------------------------------------------------------
+
+# Técnica -> tipo de prueba.
+# Para clasificar importa si la prueba es treponémica o no. Lo decide la
+# TÉCNICA: VDRL, USR y RPR son no treponémicas; las demás, treponémicas.
+# Los nombres de la izquierda tienen que coincidir EXACTO con la base
+# (espacios incluidos: "FTA - Abs"). Si aparece una técnica nueva, la función
+# avisa en la consola y hay que sumarla acá.
 # "NoTreponemica" va sin "_" a propósito: si fuera "No_Treponemica", su
 # columna también terminaría en "_Treponemica" y se mezclarían los grupos.
-# Una determinación que no esté acá queda sin tipo ("SinPrueba").
-tipo_por_determinacion_sf <- c(
-  "Anticuerpos anti-Treponema pallidum"             = "Treponemica",
-  "Anticuerpos IgG anti-Treponema pallidum"         = "Treponemica",
-  "Anticuerpos IgG y/o IgM anti-Treponema pallidum" = "Treponemica",
-  "Anticuerpos IgM anti-Treponema pallidum"         = "Treponemica",
-  "Detección de Ac totales"                         = "Treponemica",
-  "Detección de ADN de Treponema pallidum"          = "Treponemica",
-  "Detección de genoma viral"                       = "Treponemica",
-  "Detección de Treponema pallidum"                 = "Treponemica",
-  "Anticuerpos Inespecíficos Reaginas IgG y/o IgM"  = "NoTreponemica"
+tipo_por_tecnica_sf <- c(
+  "VDRL"                       = "NoTreponemica",
+  "USR"                        = "NoTreponemica",
+  "RPR"                        = "NoTreponemica",
+  "EIA"                        = "Treponemica",
+  "EIA-IgG"                    = "Treponemica",
+  "Electroquimioluminiscencia" = "Treponemica",
+  "FTA - Abs"                  = "Treponemica",
+  "Inmunocromatografía"        = "Treponemica",
+  "Métodos Rápidos"            = "Treponemica",
+  "Quimioluminiscencia"        = "Treponemica",
+  "TP-HA"                      = "Treponemica",
+  "TP-PA"                      = "Treponemica"
 )
 
-# Pruebas fijas: estas TÉCNICAS son siempre no treponémicas, aunque la
-# determinación se haya cargado mal. Mandan sobre el diccionario de arriba.
-# La técnica tiene que estar escrita como en la base.
-pruebas_fijas_sf <- c(
-  "VDRL" = "NoTreponemica",
-  "USR"  = "NoTreponemica",
-  "RPR"  = "NoTreponemica"
-)
+
 
 # Resultado -> resultado_simple (mismo formato que en Chagas).
 # "^Reactivo" incluye las diluciones ("Reactivo 8 dils"); el resultado
@@ -208,7 +194,7 @@ patrones_resultado_sf <- c(
 )
 
 
-# 2c. Columnas que se usan ----------------------------------------------------
+# 2b. Columnas que se usan ----------------------------------------------------
 cols_caso_sf_cg <- c(
   "nro_doc", "sexo_legal", "grupo_etario_diagnostico",
   "provincia_residencia", "departamento_residencia",
@@ -217,8 +203,7 @@ cols_caso_sf_cg <- c(
   "clasificacion_manual_del_caso",
   "internado", "fecha_internacion",
   "cuidados_intensivos", "fecha_cuidado_intensivo",
-  "fallecido", "fecha_fallecimiento", "causa_fallecimiento_asociada"
-)
+  "fallecido", "fecha_fallecimiento", "causa_fallecimiento_asociada")
 
 cols_caso_sf_emb <- c(
   "nro_doc", "sexo_legal", "grupo_etario_diagnostico",
@@ -228,23 +213,25 @@ cols_caso_sf_emb <- c(
   "clasificacion_manual_del_caso",
   "internado", "fecha_internacion",
   "cuidados_intensivos", "fecha_cuidado_intensivo",
-  "fallecido", "fecha_fallecimiento", "causa_fallecimiento_asociada"
-)
+  "fallecido", "fecha_fallecimiento", "causa_fallecimiento_asociada")
 
 # La base de sífilis no tiene tipo de muestra: una muestra = una fecha.
 # c() = vacío.
 cols_muestra_sf <- c()
 
-# Columna de la base que dice qué prueba es: en sífilis, la DETERMINACIÓN.
-# Se traduce con tipo_por_determinacion_sf, así cada muestra tiene una
-# columna por TIPO (m1_Treponemica_..., m1_NoTreponemica_...)
-col_prueba_sf <- "determinacion"
+# Columna de la base que dice qué prueba es: en sífilis, como en Chagas y VIH,
+# la TÉCNICA. Se traduce con tipo_por_tecnica_sf.
+col_prueba_sf <- "tecnica"
 
 # "resultado" guarda la dilución, que hace falta para comparar títulos
-cols_resultado_sf <- c("resultado", "resultado_simple")
+cols_resultado_sf <- c("tecnica", "resultado", "resultado_simple")
 
 
-# 2d. Criterios de clasificación ----------------------------------------------
+# Editar fecha que se utilizará para los indicadores
+col_fecha_ref_sf  <- "fecha_apertura"
+
+
+# 2c. Criterios de clasificación ----------------------------------------------
 # Confirmado: los dos tipos positivos. Probable: uno solo.
 # ⚠️ Congénito: criterio provisorio, igual al de embarazadas.
 tipos_sf <- list(
@@ -253,14 +240,6 @@ tipos_sf <- list(
 )
 
 
-# 2e. Tabla final ----------------------------------------------------------------
-orden_clas_sf <- c("Confirmado", "Probable", "Sin pruebas reactivas",
-                   "Sin laboratorio", "A revisar")
-
-notas_clas_sf <- c(
-  "Confirmado: prueba treponémica y no treponémica reactivas. Probable: solo un tipo reactivo.",
-  "⚠️ Sífilis congénita: criterio provisorio, igual al de embarazadas."
-)
 
 
 
@@ -269,10 +248,8 @@ notas_clas_sf <- c(
 # =========================================================================
 
 
-# 3a. Archivos -------------------------------------------------------------
-patron_archivos_vih <- "^VIH"
 
-# 3b. Diccionarios ----------------------------------------------------------
+# 3a. Diccionarios ----------------------------------------------------------
 tecnicas_vih <- c(
   "ELISA"               = "ELISA",
   "Quimioluminiscencia" = "QL",
@@ -289,7 +266,7 @@ patrones_resultado_vih <- c(
 )
 
 
-# 3c. Columnas que se usan ----------------------------------------------------
+# 3b. Columnas que se usan ----------------------------------------------------
 cols_caso_vih_cg <- c(
   "nro_doc", "sexo_legal", "grupo_etario_diagnostico",
   "provincia_residencia", "departamento_residencia",
@@ -298,8 +275,7 @@ cols_caso_vih_cg <- c(
   "clasificacion_manual_del_caso",
   "internado", "fecha_internacion",
   "cuidados_intensivos", "fecha_cuidado_intensivo",
-  "fallecido", "fecha_fallecimiento", "causa_fallecimiento_asociada"
-)
+  "fallecido", "fecha_fallecimiento", "causa_fallecimiento_asociada")
 
 cols_caso_vih_emb <- c(
   "nro_doc", "sexo_legal", "grupo_etario_diagnostico",
@@ -309,8 +285,7 @@ cols_caso_vih_emb <- c(
   "clasificacion_manual_del_caso",
   "internado", "fecha_internacion",
   "cuidados_intensivos", "fecha_cuidado_intensivo",
-  "fallecido", "fecha_fallecimiento", "causa_fallecimiento_asociada"
-)
+  "fallecido", "fecha_fallecimiento", "causa_fallecimiento_asociada")
 
 # La base de VIH no tiene tipo de muestra: una muestra = una fecha.
 cols_muestra_vih <- c()
@@ -323,16 +298,12 @@ col_prueba_vih <- "tecnica"
 cols_resultado_vih <- c("determinacion", "resultado_simple")
 
 
-# 3d. Criterios de clasificación ----------------------------------------------
+# Editar fecha que se utilizará en los indicadores
+col_fecha_ref_vih <- "fecha_apertura"
+
+# 3c. Criterios de clasificación ----------------------------------------------
 # Simplificado: con un resultado positivo en cualquier prueba, el caso es
 # Positivo. No hay grupos de técnicas que editar.
 
 
-# 3e. Tabla final ----------------------------------------------------------------
-orden_clas_vih <- c("Positivo", "Indeterminado", "Negativo",
-                    "Sin resultado", "Sin laboratorio")
 
-notas_clas_vih <- c(
-  "Positivo: al menos un resultado positivo en cualquier técnica. Sin laboratorio: va a clasificación manual.",
-  "⚠️ Criterio simplificado: no distingue tamizaje de confirmación ni la edad del niño."
-)

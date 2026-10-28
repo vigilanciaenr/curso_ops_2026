@@ -23,10 +23,9 @@ pacman::p_load(
 # source() corre un archivo .R entero. Estos tres solo DEFINEN cosas
 # (diccionarios y funciones): después de correrlos aparecen en el
 # Environment, pero ningún dato cambió todavía.
-source("diccionarios.R")
-source("funcion_multiregistro.R")
-source("funciones_clasificacion.R")
-
+source(here("configuracion_inicial", "configuracion.R"))  
+source(here("funciones", "funcion_multiregistro.R"))   
+source(here("funciones", "funciones_clasificacion.R")) 
 
 
 # -------------------------------------------------------------------------
@@ -91,6 +90,7 @@ ChCongenito_caso <- reordenar_por_caso(ChCongenito_curso,
                                        diccionario_prueba = tecnicas_ch,
                                        patrones_resultado = patrones_resultado_ch,
                                        cols_resultado     = cols_resultado_ch,
+                                       col_fecha_ref      = col_fecha_ref_ch,
                                        cols_muestra       = cols_muestra_ch)
 
 ChEmbarazadas_caso <- reordenar_por_caso(ChEmbarazadas_curso,
@@ -99,30 +99,26 @@ ChEmbarazadas_caso <- reordenar_por_caso(ChEmbarazadas_curso,
                                          diccionario_prueba = tecnicas_ch,
                                          patrones_resultado = patrones_resultado_ch,
                                          cols_resultado     = cols_resultado_ch,
+                                         col_fecha_ref      = col_fecha_ref_ch,
                                          cols_muestra       = cols_muestra_ch)
-
 
 SifilisEmbarazadas_caso <- reordenar_por_caso(SifilisEmbarazadas_curso,
                                               cols_caso          = cols_caso_sf_emb,
                                               col_prueba         = col_prueba_sf,
-                                              diccionario_prueba = tipo_por_determinacion_sf,
+                                              diccionario_prueba = tipo_por_tecnica_sf,
                                               patrones_resultado = patrones_resultado_sf,
                                               cols_resultado     = cols_resultado_sf,
-                                              cols_muestra       = cols_muestra_sf,
-                                              pruebas_fijas      = pruebas_fijas_sf)
-
-
+                                              col_fecha_ref      = col_fecha_ref_sf,
+                                              cols_muestra       = cols_muestra_sf)
 
 SifilisCongenito_caso <- reordenar_por_caso(SifilisCongenito_curso,
-                                              cols_caso          = cols_caso_sf_cg,
-                                              col_prueba         = col_prueba_sf,
-                                              diccionario_prueba = tipo_por_determinacion_sf,
-                                              patrones_resultado = patrones_resultado_sf,
-                                              cols_resultado     = cols_resultado_sf,
-                                              cols_muestra       = cols_muestra_sf,
-                                              pruebas_fijas      = pruebas_fijas_sf)
-
-
+                                            cols_caso          = cols_caso_sf_cg,
+                                            col_prueba         = col_prueba_sf,
+                                            diccionario_prueba = tipo_por_tecnica_sf,
+                                            patrones_resultado = patrones_resultado_sf,
+                                            cols_resultado     = cols_resultado_sf,
+                                            col_fecha_ref      = col_fecha_ref_sf,
+                                            cols_muestra       = cols_muestra_sf)
 
 VIHEmbarazadas_caso <- reordenar_por_caso(VIHEmbarazadas_curso,
                                           cols_caso          = cols_caso_vih_emb,
@@ -130,17 +126,17 @@ VIHEmbarazadas_caso <- reordenar_por_caso(VIHEmbarazadas_curso,
                                           diccionario_prueba = tecnicas_vih,
                                           patrones_resultado = patrones_resultado_vih,
                                           cols_resultado     = cols_resultado_vih,
+                                          col_fecha_ref      = col_fecha_ref_vih,
                                           cols_muestra       = cols_muestra_vih)
-
 
 VIHCongenito_caso <- reordenar_por_caso(VIHCongenito_curso,
-                                          cols_caso          = cols_caso_vih_cg,
-                                          col_prueba         = col_prueba_vih,
-                                          diccionario_prueba = tecnicas_vih,
-                                          patrones_resultado = patrones_resultado_vih,
-                                          cols_resultado     = cols_resultado_vih,
-                                          cols_muestra       = cols_muestra_vih)
-
+                                        cols_caso          = cols_caso_vih_cg,
+                                        col_prueba         = col_prueba_vih,
+                                        diccionario_prueba = tecnicas_vih,
+                                        patrones_resultado = patrones_resultado_vih,
+                                        cols_resultado     = cols_resultado_vih,
+                                        col_fecha_ref      = col_fecha_ref_vih,
+                                        cols_muestra       = cols_muestra_vih)
 
 # -------------------------------------------------------------------------
 # 6. Clasificación ---------------------------------------------------------

@@ -49,7 +49,7 @@
 # =========================================================================
 
 reordenar_por_caso <- function(base, cols_caso, col_prueba, diccionario_prueba,
-                               patrones_resultado, cols_resultado,
+                               patrones_resultado, cols_resultado, col_fecha_ref,
                                cols_muestra = c(), pruebas_fijas = c()) {
   
   # =======================================================================
@@ -83,13 +83,8 @@ reordenar_por_caso <- function(base, cols_caso, col_prueba, diccionario_prueba,
     mutate(prueba = as.character(.data[[col_prueba]]),
            prueba = coalesce(unname(diccionario_prueba[prueba]), prueba))
   
-  # 1.3 Pruebas fijas (sífilis): para esas técnicas manda la técnica
-  if (length(pruebas_fijas) > 0) {
-    base <- base |>
-      mutate(prueba = coalesce(unname(pruebas_fijas[as.character(tecnica)]), prueba))
-  }
   
-  # 1.4 Resultado simplificado con los patrones de la config.
+  # 1.3 Resultado simplificado con los patrones de la config.
   # Recorremos los patrones EN ORDEN: cada resultado se queda con la primera
   # categoría cuyo patrón cumple (por eso los negativos van primero).
   #   names(patrones_resultado) -> las categorías ("Negativo", "Positivo"...)
@@ -123,6 +118,12 @@ reordenar_por_caso <- function(base, cols_caso, col_prueba, diccionario_prueba,
          paste(cambian, collapse = ", "), ". Sacalas de cols_caso en la config.")
   }
   
+  # Fecha de referencia del caso: la más temprana de la columna elegida en la config
+  #   sort() ordena las fechas y descarta las vacías
+  #   first() toma la primera; si no quedó ninguna, devuelve NA
+  fechas_caso <- base |>
+    group_by(id_evento_caso) |>
+    summarise(fecha_ref = first(sort(.data[[col_fecha_ref]])))
   
   # =======================================================================
   # 3. FILAS CON LABORATORIO Y NÚMERO DE MUESTRA
@@ -203,7 +204,8 @@ reordenar_por_caso <- function(base, cols_caso, col_prueba, diccionario_prueba,
     left_join(conteos,        by = "id_evento_caso") |>
     mutate(across(c(n_muestras, n_pruebas), ~ replace_na(.x, 0L))) |>
     left_join(ancho_muestras, by = "id_evento_caso") |>
-    left_join(ancho_pruebas,  by = "id_evento_caso")
+    left_join(ancho_pruebas,  by = "id_evento_caso") |> 
+    left_join(fechas_caso,    by = "id_evento_caso") 
   
   # Ordenar las columnas muestra por muestra: m1_fecha, m1_..., m2_fecha...
   orden <- c()
@@ -214,7 +216,7 @@ reordenar_por_caso <- function(base, cols_caso, col_prueba, diccionario_prueba,
                grep(paste0("^", m), names(ancho_pruebas), value = TRUE))
   }
   final <- final |>
-    select(id_evento_caso, all_of(cols_caso), n_muestras, n_pruebas,
+    select(id_evento_caso, all_of(cols_caso), fecha_ref, n_muestras, n_pruebas,
            any_of(orden), everything())
   
   
