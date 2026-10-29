@@ -3,7 +3,7 @@
 # Una por evento (y en Chagas, una por base): cada uno tiene su propia
 # definición de caso. Este archivo NO se edita: los criterios que se pueden
 # cambiar (grupos de técnicas, meses de corte...) están en configuracion.R.
-# =========================================================================
+# ========================================================================
 #
 # CÓMO SE USA
 #   Se carga desde el script de análisis con
@@ -36,7 +36,7 @@
 #     función y clasificacion.
 #     Las columnas de cols_salida_... tienen que existir en la tabla por
 #     caso: las de cols_caso_..., más fecha_ref (la arma reordenar_por_caso()).
-# =========================================================================
+# ========================================================================
 
 
 

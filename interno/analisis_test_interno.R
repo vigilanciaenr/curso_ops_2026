@@ -347,11 +347,16 @@ tabla_final_clas_vih
 # N.° anual de nacidos de mujeres con VIH con diagnóstico epidemiológico cerrado
 
 
-tasa_tmi <- clas_vih_emb |>
-  left_join(clas_vih_cg, by = "nro_doc", suffix = c("_emb", "_cg")) |>
-  mutate(anio_emb = year(fecha_ref_emb),
-         anio_cg  = year(fecha_ref_cg)) |>
-  filter(anio_cg == 2024)
+anio_analisis <- 2025
+
+tmi_vih <- clas_vih_cg |> 
+  mutate(anio = year(fecha_ref)) |> 
+  filter(anio == anio_analisis,
+         clasificacion %in% c("Positivos", "Negativos")) |> 
+  summarise(
+    numerador = sum(clasificacion == "Positivo"),
+    denominador = n(),
+    tmi = numerador / denominador * 100)
 
 
 

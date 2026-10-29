@@ -1,4 +1,4 @@
-# =========================================================================
+# ========================================================================
 # CONFIGURACIÓN
 # Todo lo que se EDITA está acá: diccionarios, columnas y criterios de los
 # tres eventos. Los archivos de la carpeta funciones/ no se tocan.
