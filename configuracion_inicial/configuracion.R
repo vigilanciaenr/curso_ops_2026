@@ -1,12 +1,12 @@
 # =========================================================================
-# DICCIONARIOS
+# CONFIGURACIÓN
 # Todo lo que se EDITA está acá: diccionarios, columnas y criterios de los
-# tres eventos. Los demás archivos de la carpeta R/ no se tocan.
+# tres eventos. Los archivos de la carpeta funciones/ no se tocan.
 # =========================================================================
 #
 # CÓMO SE USA
 #   Se carga desde cada script de análisis con
-#     source("diccionarios.R")
+#     source(here("configuracion.R"))
 #   Solo crea objetos (vectores y listas). No toca ningún dato.
 #
 # CÓMO ESTÁ ORDENADO
@@ -14,11 +14,9 @@
 #   2. Sífilis  (objetos que terminan en _sf)
 #   3. VIH      (objetos que terminan en _vih)
 #   Cada evento tiene las mismas partes, en el mismo orden:
-#     a. Archivos
-#     b. Diccionarios (técnica, determinación, resultado)
-#     c. Columnas que se usan (caso, muestra, prueba, resultado)
-#     d. Criterios de clasificación
-#     e. Tabla final
+#     a. Diccionarios (técnica y resultado)
+#     b. Columnas que se usan (caso, muestra, prueba, resultado, salida)
+#     c. Criterios de clasificación (VIH no tiene: su criterio no se edita)
 #   Así se pueden comparar los tres eventos parte por parte.
 #
 # CÓMO SE EDITA
@@ -88,7 +86,8 @@ patrones_resultado_ch <- c(
 #     Si a algún caso le falta la fecha, para ese caso se usa la apertura.
 col_fecha_nacimiento_ch <- c()
 
-# Variables del CASO (un solo valor por caso). Se controlan en la sección
+# Variables del CASO (un solo valor por caso). Si alguna cambia dentro de un
+# mismo caso, reordenar_por_caso() frena y dice cuál: sacala de la lista.
 cols_caso_ch_cg <- c(
   "nro_doc", "sexo_legal", "edad_diagnostico", "grupo_etario_diagnostico",
   "departamento_residencia",
@@ -115,12 +114,18 @@ cols_muestra_ch <- c("muestra")
 col_prueba_ch <- "tecnica"
 
 # Datos que se guardan de cada prueba ("resultado_simple" no se puede sacar).
-# Son los mismos que en VIH, así las dos tablas por caso tienen la misma forma.
-cols_resultado_ch <- c( "resultado_simple")
+cols_resultado_ch <- c("resultado_simple")
 
 
 # Elegir la fecha para calcular los indicadores
 col_fecha_ref_ch  <- "fecha_apertura"
+
+# Columnas del caso que se suman a la tabla de clasificación (las dos bases).
+# Tienen que existir en la tabla por caso: las de cols_caso_ch_cg Y
+# cols_caso_ch_emb, más fecha_ref (la arma reordenar_por_caso()).
+cols_salida_ch <- c("fecha_ref", "departamento_residencia",
+                    "clasificacion_manual_del_caso", "nro_doc", "dni_del_responsable_a_cargo")
+
 
 
 # 1c. Criterios de clasificación ----------------------------------------------
@@ -230,6 +235,13 @@ cols_resultado_sf <- c("tecnica", "resultado", "resultado_simple")
 # Editar fecha que se utilizará para los indicadores
 col_fecha_ref_sf  <- "fecha_apertura"
 
+# Columnas del caso que se suman a la tabla de clasificación (las dos bases).
+# Tienen que existir en la tabla por caso: las de cols_caso_sf_cg Y
+# cols_caso_sf_emb, más fecha_ref (la arma reordenar_por_caso()).
+cols_salida_sf <- c("fecha_ref", "departamento_residencia",
+                    "clasificacion_manual_del_caso", "nro_doc")
+
+
 
 # 2c. Criterios de clasificación ----------------------------------------------
 # Confirmado: los dos tipos positivos. Probable: uno solo.
@@ -301,9 +313,10 @@ cols_resultado_vih <- c("determinacion", "resultado_simple")
 # Editar fecha que se utilizará en los indicadores
 col_fecha_ref_vih <- "fecha_apertura"
 
-# 3c. Criterios de clasificación ----------------------------------------------
-# Simplificado: con un resultado positivo en cualquier prueba, el caso es
-# Positivo. No hay grupos de técnicas que editar.
 
 
-
+# Columnas del caso que se suman a la tabla de clasificación (las dos bases).
+# Tienen que existir en la tabla por caso: las de cols_caso_vih_cg Y
+# cols_caso_vih_emb, más fecha_ref (la arma reordenar_por_caso()).
+cols_salida_vih <- c("fecha_ref", "departamento_residencia",
+                     "clasificacion_manual_del_caso", "nro_doc")

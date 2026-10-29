@@ -149,28 +149,35 @@ clas_ch_cg <- clasificar_ch_cg(ChCongenito_caso,
                                estadio_confirmado = estadio_confirmado_ch,
                                estadio_descartado = estadio_descartado_ch,
                                meses_corte        = meses_corte_ch,
-                               col_nacimiento     = col_fecha_nacimiento_ch)
+                               col_nacimiento     = col_fecha_nacimiento_ch,
+                               cols_salida = cols_salida_ch)
 
-clas_ch_emb <- clasificar_ch_emb(ChEmbarazadas_caso, grupos = grupos_ch)
+clas_ch_emb <- clasificar_ch_emb(ChEmbarazadas_caso, 
+                                 grupos = grupos_ch,
+                                 cols_salida = cols_salida_ch)
 
 
 
  #  SIFILIS-----------------------------
 
 clas_sf_cg  <- clasificar_sf(SifilisCongenito_caso,
-                             tipos = tipos_sf)
+                             tipos = tipos_sf,
+                             cols_salida = cols_salida_sf)
 
 clas_sf_emb <- clasificar_sf(SifilisEmbarazadas_caso,
-                             tipos = tipos_sf)
+                             tipos = tipos_sf,
+                             cols_salida = cols_salida_sf)
 
 
 
 #  VIH-----------------------------
 
 
-clas_vih_cg  <- clasificar_vih(VIHCongenito_caso)
+clas_vih_cg  <- clasificar_vih(VIHCongenito_caso, 
+                               cols_salida = cols_salida_vih)
 
-clas_vih_emb <- clasificar_vih(VIHEmbarazadas_caso)
+clas_vih_emb <- clasificar_vih(VIHEmbarazadas_caso,
+                               cols_salida = cols_salida_vih)
 
 
 # -------------------------------------------------------------------------
@@ -327,3 +334,35 @@ tabla_final_clas_vih <- tabla_clas_vih |>
   tab_source_note("⚠️ Criterio simplificado: no distingue tamizaje de confirmación ni la edad del niño.")
 
 tabla_final_clas_vih
+
+
+
+##############################################
+# INDICADORES VIH
+##############################################
+
+
+# Tasa de transmisión maternoinfantil (TMI) del VIH
+# N.° anual de nuevas infecciones por VIH por TMI
+# N.° anual de nacidos de mujeres con VIH con diagnóstico epidemiológico cerrado
+
+
+tasa_tmi <- clas_vih_emb |>
+  left_join(clas_vih_cg, by = "nro_doc", suffix = c("_emb", "_cg")) |>
+  mutate(anio_emb = year(fecha_ref_emb),
+         anio_cg  = year(fecha_ref_cg)) |>
+  filter(anio_cg == 2024)
+
+
+
+
+
+
+
+
+
+
+
+
+
+

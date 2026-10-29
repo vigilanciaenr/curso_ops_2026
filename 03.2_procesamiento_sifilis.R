@@ -100,14 +100,14 @@ clas_sf_emb <- clasificar_sf(SifilisEmbarazadas_caso,
 
 # 7. Tabla final ------------------------------------------------------------------------
 # ✏️ Armá la tabla como en el ejemplo (sección 7). Cambian los objetos (_sf),
-#    el orden de las categorías y las notas.
-
+#    conteo_clas_sf_cg y conteo_clas_sf_emb
 # 7.1 Conteo de casos por clasificación ------------------------------------------------
+#
 
 
 
 # 7.2 Las dos bases lado a lado ----------------------------------------------------------
-
+# nombres: orden_clas_sf y tabla_clas_sf
 
 
 # ✏️ Uní los dos conteos, ordená las categorías y agregá la fila de total

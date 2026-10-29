@@ -31,10 +31,11 @@
 #   - En el case_when() el ORDEN de las líneas es la regla de prioridad:
 #     cada caso se queda con la PRIMERA condición que cumple. Cambiar el
 #     orden cambia el resultado.
-#   - Todas devuelven estas columnas, para armar los indicadores:
-#       id_evento_caso, fecha_ref, departamento_residencia,
-#       clasificacion_manual_del_caso, n_pruebas, clasificacion
-#     Por eso esas columnas tienen que estar en cols_caso de la config.
+#   - Todas devuelven: id_evento_caso, las columnas del caso que se eligen
+#     en la config (cols_salida_...), n_pruebas, las columnas que arma la
+#     función y clasificacion.
+#     Las columnas de cols_salida_... tienen que existir en la tabla por
+#     caso: las de cols_caso_..., más fecha_ref (la arma reordenar_por_caso()).
 # =========================================================================
 
 
@@ -123,9 +124,10 @@ resultado_grupo <- function(base_caso, pruebas) {
 # -------------------------------------------------------------------------
 # Chagas en embarazadas.
 #
-# Ejemplo:  clasificar_ch_emb(ChEmbarazadas_caso, grupos = grupos_ch)
+# Ejemplo:  clasificar_ch_emb(ChEmbarazadas_caso, grupos = grupos_ch,
+#                             cols_salida = cols_salida_ch_emb)
 
-clasificar_ch_emb <- function(base_caso, grupos) {
+clasificar_ch_emb <- function(base_caso, grupos, cols_salida) {
   
   base_caso |>
     mutate(
@@ -158,8 +160,9 @@ clasificar_ch_emb <- function(base_caso, grupos) {
     ) |>
     
     # PASO 3. SALIDA -------------------------------------------------------
-  select(id_evento_caso, fecha_ref, departamento_residencia,
-         clasificacion_manual_del_caso, n_pruebas,
+  # id_evento_caso + las columnas elegidas en la config + lo que arma
+  # esta función (estas últimas no se editan: son el resultado)
+  select(id_evento_caso, all_of(cols_salida), n_pruebas,
          directo, sero1, sero2, sero3, n_sero_pos, n_sero_neg,
          clasificacion)
 }
@@ -190,12 +193,14 @@ clasificar_ch_emb <- function(base_caso, grupos) {
 #   meses_corte        : meses_corte_ch
 #   col_nacimiento     : col_fecha_nacimiento_ch. Vacío, c(), si la base no
 #                        tiene fecha de nacimiento.
+#   cols_salida        : cols_salida_ch_cg
 #
 # Ejemplo:  clasificar_ch_cg(ChCongenito_caso, grupos = grupos_ch, ...)
 
 clasificar_ch_cg <- function(base_caso, grupos,
                              estadio_confirmado, estadio_descartado,
-                             meses_corte, col_nacimiento = c()) {
+                             meses_corte, col_nacimiento = c(),
+                             cols_salida) {
   
   # PASO 1a. FECHAS QUE SE NECESITAN PARA LA EDAD --------------------------
   
@@ -212,8 +217,12 @@ clasificar_ch_cg <- function(base_caso, grupos,
     fecha_ultima_muestra <- do.call(pmax, c(fechas, na.rm = TRUE))
   }
   
-  # Fecha de nacimiento de cada caso. Si la base no la tiene
-  # (col_nacimiento vacío), queda NA para todos y se usa la apertura.
+  # Fecha de nacimiento de cada caso. Este bloque solo la BUSCA:
+  #   - si col_nacimiento está vacío, c() (la base no la tiene), crea una
+  #     columna de fechas vacías (NA) para todos los casos;
+  #   - si tiene un nombre, toma esa columna de la base.
+  # Todavía no se usa la apertura: eso pasa abajo, en fecha_referencia,
+  # para los casos que quedaron sin nacimiento.
   if (length(col_nacimiento) == 0) {
     nacimiento <- as.Date(rep(NA, nrow(base_caso)))
   } else {
@@ -226,8 +235,9 @@ clasificar_ch_cg <- function(base_caso, grupos,
       # PASO 1b. EDAD ------------------------------------------------------
       fecha_ultima_muestra = fecha_ultima_muestra,
       
-      # Fecha de referencia: el nacimiento si está; si no, la apertura.
-      # coalesce() = "el primer valor que no sea NA".
+      # Fecha de referencia: ACÁ se decide entre nacimiento y apertura.
+      # coalesce() = "el primer valor que no sea NA": usa el nacimiento y,
+      # si está vacío (NA), usa la fecha de apertura.
       fecha_referencia = coalesce(nacimiento, fecha_apertura),
       
       # Fecha en que el bebé cumple `meses_corte` meses.
@@ -274,9 +284,10 @@ clasificar_ch_cg <- function(base_caso, grupos,
     ) |>
     
     # PASO 3. SALIDA -------------------------------------------------------
-  select(id_evento_caso, fecha_ref, departamento_residencia,
-         clasificacion_manual_del_caso, n_pruebas,
-         grupo_etario_diagnostico, estadio_clinico,
+  # id_evento_caso + las columnas elegidas en la config + lo que arma
+  # esta función (estas últimas no se editan: son el resultado)
+  select(id_evento_caso, all_of(cols_salida), n_pruebas,
+         estadio_clinico,
          fecha_referencia, fecha_corte, fecha_ultima_muestra, mayor_corte,
          directo, sero1, sero2, sero3, n_sero_pos, n_sero_neg,
          clasificacion)
@@ -300,9 +311,10 @@ clasificar_ch_cg <- function(base_caso, grupos,
 # pueden ser de la madre (se compara el título del bebé con el materno).
 # Cuando la definición esté, conviene una función clasificar_sf_cg() aparte.
 #
-# Ejemplo:  clasificar_sf(SifilisEmbarazadas_caso, tipos = tipos_sf)
+# Ejemplo:  clasificar_sf(SifilisEmbarazadas_caso, tipos = tipos_sf,
+#                         cols_salida = cols_salida_sf)
 
-clasificar_sf <- function(base_caso, tipos) {
+clasificar_sf <- function(base_caso, tipos, cols_salida) {
   
   base_caso |>
     mutate(
@@ -332,8 +344,9 @@ clasificar_sf <- function(base_caso, tipos) {
     ) |>
     
     # PASO 3. SALIDA -------------------------------------------------------
-  select(id_evento_caso, fecha_ref, departamento_residencia,
-         clasificacion_manual_del_caso, n_pruebas,
+  # id_evento_caso + las columnas elegidas en la config + lo que arma
+  # esta función (estas últimas no se editan: son el resultado)
+  select(id_evento_caso, all_of(cols_salida), n_pruebas,
          trep, notrep, n_tipos_positivos,
          clasificacion)
 }
@@ -354,9 +367,9 @@ clasificar_sf <- function(base_caso, tipos) {
 # ⚠️ No distingue tamizaje de confirmación ni excluye la serología en
 # menores de 18 meses (anticuerpos maternos).
 #
-# Ejemplo:  clasificar_vih(VIHCongenito_caso)
+# Ejemplo:  clasificar_vih(VIHCongenito_caso, cols_salida = cols_salida_vih)
 
-clasificar_vih <- function(base_caso) {
+clasificar_vih <- function(base_caso, cols_salida) {
   
   # Todas las columnas de resultado simplificado, de todas las muestras
   celdas <- base_caso |> select(ends_with("_resultado_simple"))
@@ -386,8 +399,9 @@ clasificar_vih <- function(base_caso) {
     ) |>
     
     # PASO 3. SALIDA -------------------------------------------------------
-  select(id_evento_caso, fecha_ref, departamento_residencia,
-         clasificacion_manual_del_caso, n_pruebas,
+  # id_evento_caso + las columnas elegidas en la config + lo que arma
+  # esta función (estas últimas no se editan: son el resultado)
+  select(id_evento_caso, all_of(cols_salida), n_pruebas,
          hay_positivo, hay_indeterminado, hay_negativo,
          clasificacion)
 }
