@@ -90,7 +90,7 @@ col_fecha_nacimiento_ch <- c()
 # mismo caso, reordenar_por_caso() frena y dice cuál: sacala de la lista.
 cols_caso_ch_cg <- c(
   "nro_doc", "sexo_legal", "edad_diagnostico", "grupo_etario_diagnostico",
-  "departamento_residencia",
+  "departamento_residencia", 
   "evento", "fecha_apertura", "fecha_consulta", "establecimiento_de_carga",
   "clasificacion_manual_del_caso", "estadio_clinico", "tratamiento",
   "dni_del_responsable_a_cargo",
@@ -100,7 +100,7 @@ cols_caso_ch_cg <- c(
 # ⚠️ Arranca igual que congénito: ajustala con el control de embarazadas
 cols_caso_ch_emb <- c(
   "nro_doc", "sexo_legal", "edad_diagnostico", "grupo_etario_diagnostico",
-  "departamento_residencia",
+  "departamento_residencia", 
   "evento", "fecha_apertura", "fecha_consulta", "establecimiento_de_carga",
   "clasificacion_manual_del_caso", "estadio_clinico", "tratamiento",
   "dni_del_responsable_a_cargo")
@@ -238,7 +238,7 @@ col_fecha_ref_sf  <- "fecha_apertura"
 # Columnas del caso que se suman a la tabla de clasificación (las dos bases).
 # Tienen que existir en la tabla por caso: las de cols_caso_sf_cg Y
 # cols_caso_sf_emb, más fecha_ref (la arma reordenar_por_caso()).
-cols_salida_sf <- c("fecha_ref", "departamento_residencia",
+cols_salida_sf <- c("fecha_ref", "departamento_residencia", "provincia_residencia",
                     "clasificacion_manual_del_caso", "nro_doc")
 
 
@@ -319,4 +319,5 @@ col_fecha_ref_vih <- "fecha_apertura"
 # Tienen que existir en la tabla por caso: las de cols_caso_vih_cg Y
 # cols_caso_vih_emb, más fecha_ref (la arma reordenar_por_caso()).
 cols_salida_vih <- c("fecha_ref", "departamento_residencia",
-                     "clasificacion_manual_del_caso", "nro_doc")
+                     "clasificacion_manual_del_caso", "nro_doc", 
+                     "provincia_residencia")
