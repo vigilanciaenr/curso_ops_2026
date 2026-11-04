@@ -10,7 +10,7 @@ pacman::p_load(rio, here, tidyverse, lubridate, skimr, janitor, naniar, gt, read
 source(here("configuracion_inicial", "configuracion.R"))   # diccionarios y columnas
 source(here("funciones", "funcion_multiregistro.R"))       # reordenar_por_caso()
 source(here("funciones", "funciones_clasificacion.R"))     # clasificar_...()
-source(here("interno", "procesamiento_general.R"))
+source(here("interno", "procesamiento_general.R"))     
 
 
 

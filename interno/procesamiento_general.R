@@ -18,9 +18,9 @@ source(here("funciones", "funciones_clasificacion.R"))     # clasificar_...()
 # 1. Importación ------------------------------------------------------------
 # Importa todos los archivos de data/ (un objeto por archivo)
 
-import_list(list.files(here("data"), full.names = TRUE), na.strings = c("", "NA")) |>
+list.files(here("data"), pattern = "\\.csv$", ignore.case = TRUE, full.names = TRUE) |>
+  import_list(na.strings = c("", "NA")) |>
   list2env(envir = .GlobalEnv)
-
 
 
 # 2. Exploración --------------------------------------------------------------
@@ -153,39 +153,47 @@ clas_vih_emb <- clasificar_vih(VIHEmbarazadas_caso, cols_salida = cols_salida_vi
 
 
 # 6. Tablas de clasificación --------------------------------------------------
+# Una tabla por evento: casos y % por clasificación, congénito y embarazadas
+# lado a lado, con fila de total.
 
 # 6.1 Chagas -------------------------------------------------------------------
 
+# Casos y proporción por clasificación (congénito)
 conteo_clas_ch_cg <- clas_ch_cg |>
   count(clasificacion, name = "n_cg") |>
   mutate(pct_cg = n_cg / sum(n_cg))
 
+# Casos y proporción por clasificación (embarazadas)
 conteo_clas_ch_emb <- clas_ch_emb |>
   count(clasificacion, name = "n_emb") |>
   mutate(pct_emb = n_emb / sum(n_emb))
 
+# Orden en que aparecen las filas
 orden_clas_ch <- c("Confirmado", "Sospechoso", "Descartado",
                    "Sin laboratorio", "A revisar")
 
+# Une las dos bases; una categoría que falta en una base queda en 0
 tabla_clas_ch <- full_join(conteo_clas_ch_cg, conteo_clas_ch_emb, by = "clasificacion") |>
   mutate(across(c(n_cg, pct_cg, n_emb, pct_emb), ~ replace_na(.x, 0))) |>
   arrange(match(clasificacion, orden_clas_ch))
 
+# Suma la fila de total
 tabla_clas_ch <- tabla_clas_ch |>
   bind_rows(tabla_clas_ch |>
               summarise(clasificacion = "Total",
                         across(c(n_cg, pct_cg, n_emb, pct_emb), sum)))
 
+# Tabla con formato
 tabla_final_clas_ch <- tabla_clas_ch |>
   gt() |>
   tab_header(title    = "Clasificación final de los casos de Chagas",
              subtitle = "Casos notificados (una fila por id_evento_caso)") |>
-  tab_spanner(label = "Chagas congénito",      columns = c(n_cg, pct_cg)) |>
-  tab_spanner(label = "Chagas en embarazadas", columns = c(n_emb, pct_emb)) |>
+  tab_spanner(label = "Chagas congénito",      columns = c(n_cg, pct_cg)) |>    # encabezado
+  tab_spanner(label = "Chagas en embarazadas", columns = c(n_emb, pct_emb)) |>  # que agrupa columnas
   cols_label(clasificacion = "Clasificación",
              n_cg = "Casos", pct_cg = "%", n_emb = "Casos", pct_emb = "%") |>
-  fmt_percent(columns = c(pct_cg, pct_emb), decimals = 1) |>
-  tab_style(style     = cell_text(weight = "bold"),
+  fmt_percent(columns = c(pct_cg, pct_emb), decimals = 1) |>                    # 0.25 -> 25,0 %
+  tab_style(style     = cell_text(weight = "bold"),                             # total en negrita
             locations = cells_body(rows = clasificacion == "Total")) |>
   tab_source_note("Confirmado: método directo positivo, o 2 o más grupos de serología positivos (en congénito, desde los 10 meses).") |>
   tab_source_note("Sospechoso: solo congénito; menor de 10 meses sin método directo positivo.") |>
@@ -195,6 +203,7 @@ tabla_final_clas_ch
 
 
 # 6.2 Sífilis ------------------------------------------------------------------
+# Mismos pasos que en Chagas.
 
 conteo_clas_sf_cg <- clas_sf_cg |>
   count(clasificacion, name = "n_cg") |>
@@ -234,6 +243,7 @@ tabla_final_clas_sf
 
 
 # 6.3 VIH ----------------------------------------------------------------------
+# Mismos pasos que en Chagas.
 
 conteo_clas_vih_cg <- clas_vih_cg |>
   count(clasificacion, name = "n_cg") |>
@@ -270,110 +280,3 @@ tabla_final_clas_vih <- tabla_clas_vih |>
   tab_source_note("⚠️ Criterio simplificado: no distingue tamizaje de confirmación ni la edad del niño.")
 
 tabla_final_clas_vih
-
-
-
-# 7. Indicadores --------------------------------------------------------------
-
-# Parámetros ✏️
-anio_analisis      <- 2025
-provincia_analisis <- "Mendoza"
-nacidos_vivos_2025 <- 10256        # nacidos vivos del año (estadísticas vitales)
-
-categorias_ch_emb  <- c("Confirmado")               # serología reactiva (Chagas)
-categorias_sf_emb  <- c("Confirmado", "Probable")   # sífilis detectada
-
-
-# 7.1 VIH ----------------------------------------------------------------------
-
-# Tasa de transmisión maternoinfantil (TMI)
-#   Num: nuevas infecciones por VIH por TMI en el año
-#   Den: nacidos de mujeres con VIH con diagnóstico cerrado
-tmi_vih <- clas_vih_cg |>
-  mutate(anio = year(fecha_ref)) |>
-  filter(anio == anio_analisis,
-         clasificacion %in% c("Positivo", "Negativo")) |>   # diagnóstico cerrado
-  summarise(numerador   = sum(clasificacion == "Positivo"),
-            denominador = n(),
-            tmi         = numerador / denominador * 100)
-
-tmi_vih
-
-
-# Realización de la prueba del VIH en la APN en embarazadas
-#   Num: embarazadas con prueba del VIH realizada
-#   Den: embarazadas que dieron a luz en el año (nacidos vivos)
-# ⚠️ La base solo tiene casos notificados: el numerador no incluye a todas las testeadas
-cobertura_vih <- clas_vih_emb |>
-  mutate(anio = year(fecha_ref)) |>
-  filter(anio == anio_analisis) |>
-  summarise(numerador   = sum(n_pruebas > 0),
-            denominador = nacidos_vivos_2025,
-            cobertura   = numerador / denominador * 100)
-
-cobertura_vih
-
-
-# Prevalencia materna del VIH (provincial)
-#   Num: embarazadas con VIH detectadas
-#   Den: embarazadas con prueba del VIH realizada
-# ⚠️ La base solo tiene casos notificados: falta el denominador de otra fuente
-prevalencia_vih <- clas_vih_emb |>
-  mutate(anio = year(fecha_ref)) |>
-  filter(anio == anio_analisis,
-         n_pruebas > 0) |>
-  summarise(numerador   = sum(clasificacion == "Positivo"),
-            denominador = n(),
-            prevalencia = numerador / denominador * 100)
-
-prevalencia_vih
-
-
-# 7.2 Sífilis ------------------------------------------------------------------
-
-# Prevalencia materna de la sífilis (por departamento)
-#   Num: embarazadas con sífilis detectadas
-#   Den: embarazadas con prueba de sífilis realizada
-# ⚠️ La base solo tiene casos notificados: falta el denominador de otra fuente
-prevalencia_sf_depto <- clas_sf_emb |>
-  mutate(anio = year(fecha_ref)) |>
-  filter(anio == anio_analisis,
-         n_pruebas > 0,
-         provincia_residencia == provincia_analisis) |>
-  group_by(departamento_residencia) |>
-  summarise(numerador   = sum(clasificacion %in% categorias_sf_emb),
-            denominador = n(),
-            prevalencia = numerador / denominador * 100)
-
-prevalencia_sf_depto
-
-
-# 7.3 Chagas -------------------------------------------------------------------
-
-# Prevalencia materna de infección por T. cruzi (por departamento)
-#   Num: embarazadas con serología reactiva
-#   Den: embarazadas con serología realizada
-prevalencia_ch_depto <- clas_ch_emb |>
-  mutate(anio = year(fecha_ref)) |>
-  filter(anio == anio_analisis,
-         !is.na(sero1) | !is.na(sero2) | !is.na(sero3)) |>   # con alguna serología
-  group_by(departamento_residencia) |>
-  summarise(numerador   = sum(clasificacion %in% categorias_ch_emb),
-            denominador = n(),
-            prevalencia = numerador / denominador * 100)
-
-prevalencia_ch_depto
-
-
-# Tasa de Chagas congénito — transmisión vertical (por departamento)
-#   Num: casos de Chagas congénito confirmados
-#   Den: nacidos vivos de madres T. cruzi+ (niños notificados)
-tasa_ch_cg_depto <- clas_ch_cg |>
-  mutate(anio = year(fecha_ref)) |>
-  filter(anio == anio_analisis) |>
-  group_by(departamento_residencia) |>
-  summarise(numerador   = sum(clasificacion == "Confirmado"),
-            denominador = n(),
-            tasa        = numerador / denominador * 100)
-
-tasa_ch_cg_depto
