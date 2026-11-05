@@ -10,7 +10,7 @@ pacman::p_load(rio, here, tidyverse, lubridate, skimr, janitor, naniar, gt, read
 source(here("configuracion_inicial", "configuracion.R"))   # diccionarios y columnas
 source(here("funciones", "funcion_multiregistro.R"))       # reordenar_por_caso()
 source(here("funciones", "funciones_clasificacion.R"))     # clasificar_...()
-source(here("interno", "procesamiento_general.R"))     
+source(here("procesamiento_general.R"))     
 
 
 
@@ -96,6 +96,7 @@ tabla_1_vih <- tmi_vih |>
   fmt_number(columns = tmi_pct, decimals = 1) |>
   tab_source_note("Solo niños con diagnóstico cerrado (positivo o negativo).")
 
+tabla_1_vih
 
 # 1.2 Realización de la prueba del VIH en la APN — provincial ----------------
 #   Num: embarazadas con prueba del VIH realizada
