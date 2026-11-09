@@ -11,7 +11,8 @@
 #  2. Paso a paso: de un gráfico simple a uno claro
 #  3. Gráficos por departamento
 #  4. Gráficos por mes
-#  5. Calidad de los datos: tabla semáforo de completitud
+#  5. Gráficos por evento
+#  6. Calidad de los datos: tabla semáforo de completitud
 #
 # Trabaja con un año de datos (anio_analisis). Los mapas quedan para la
 # próxima clase.
@@ -310,14 +311,6 @@ g_sc_depto <- ggplot(sc_depto,
 g_sc_depto
 
 
-## 3.3 Chagas congénito: una tabla en lugar de un gráfico ----------------------
-# Con tan pocos casos por departamento, una tabla comunica mejor que un
-# gráfico: se ven los casos y sobre cuántos niños están calculados.
-
-c5 |>
-  filter(departamento_residencia != "Total provincial", n > 0) |>
-  select(departamento_residencia, casos = n, con_diagnostico_cerrado = N) |>
-  arrange(desc(casos))
 
 
 # 4. Gráficos por mes ---------------------------------------------------------
@@ -414,9 +407,6 @@ mensual_ch    <- contar_por_mes(marcas_ch)
 mensual_vih   <- contar_por_mes(marcas_vih)
 mensual_sf_cg <- contar_por_mes(marcas_sf_cg)
 
-# Para comprobar que la función hace lo mismo que el paso a paso:
-# contar_por_mes(marcas_sf) tiene que dar igual que mensual_sf
-contar_por_mes(marcas_sf)
 
 
 ## 4.5 Embarazadas con Chagas por mes ------------------------------------------
@@ -563,7 +553,106 @@ g_acum_cg
 # tabla con una fila por año, que todavía no tenemos.
 
 
-# 5. Calidad de los datos: tabla semáforo de completitud ------------------------
+# 5. Gráficos por evento ------------------------------------------------------
+#
+# Un gráfico que compara los tres eventos congénitos: de los niños
+# notificados en el año, cuántos están confirmados, cuántos siguen
+# sospechosos o en estudio, y cuántos se descartaron.
+# Ayuda a entender las tasas de transmisión: se calculan solo con los
+# niños que tienen diagnóstico cerrado (confirmados y descartados). Si
+# muchos siguen en estudio, la tasa se apoya en pocos niños y puede
+# cambiar cuando se cierren los seguimientos.
+
+
+## 5.1 Una misma clasificación para los tres eventos ---------------------------
+# Cada tabla nombra distinto el resultado del niño:
+#   sífilis: "Confirmado", "Probable", "Sin pruebas reactivas"
+#   Chagas:  "Confirmado", "Descartado", "Sospechoso", "Sin laboratorio"
+#   VIH:     "Positivo", "Negativo", y otros
+# Para ponerlos en un mismo gráfico, los traducimos a tres categorías
+# comunes con case_when(): "Confirmado", "Sospechoso / en estudio" y
+# "Descartado". TRUE ~ ... quiere decir "todo lo demás".
+# Después count(estado) cuenta cuántos niños hay en cada categoría.
+# ⚠️ Revisá los valores de tus tablas: count(sf_cg, clasificacion_final),
+#    count(ch_cg, clasificacion), count(vih_cg, clasificacion)
+
+estado_sf <- sf_cg |>
+  mutate(estado = case_when(
+    clasificacion_final == "Confirmado"            ~ "Confirmado",
+    clasificacion_final == "Sin pruebas reactivas" ~ "Descartado",
+    TRUE                                           ~ "Sospechoso / en estudio"
+  )) |>
+  count(estado) |>
+  mutate(evento = "Sífilis")
+
+estado_ch <- ch_cg |>
+  mutate(estado = case_when(
+    clasificacion == "Confirmado" ~ "Confirmado",
+    clasificacion == "Descartado" ~ "Descartado",
+    TRUE                          ~ "Sospechoso / en estudio"
+  )) |>
+  count(estado) |>
+  mutate(evento = "Chagas")
+
+estado_vih <- vih_cg |>
+  mutate(estado = case_when(
+    clasificacion == "Positivo" ~ "Confirmado",
+    clasificacion == "Negativo" ~ "Descartado",
+    TRUE                        ~ "Sospechoso / en estudio"
+  )) |>
+  count(estado) |>
+  mutate(evento = "VIH")
+
+# Juntar los tres conteos y calcular el % dentro de cada evento.
+# - group_by(evento): el % se calcula por separado para cada evento.
+# - factor(estado, levels = ...): fija el orden de las categorías en el
+#   gráfico (confirmados primero). Acá el orden importa para leerlo.
+
+estado_cg <- bind_rows(estado_sf, estado_ch, estado_vih) |>
+  group_by(evento) |>
+  mutate(pct = n / sum(n)) |>
+  ungroup() |>
+  mutate(estado = factor(estado, levels = c("Confirmado",
+                                            "Sospechoso / en estudio",
+                                            "Descartado")))
+
+estado_cg
+
+
+## 5.2 El gráfico: barras apiladas al 100 % ------------------------------------
+# - position_fill(): cada barra suma 100 %. Sirve para comparar
+#   proporciones entre eventos con cantidades de niños muy distintas.
+#   reverse = TRUE pone los tramos en el orden de la leyenda: los
+#   confirmados a la izquierda.
+# - geom_text() con position_fill(vjust = 0.5, ...): el % y la cantidad en el
+#   centro de cada tramo. if_else(pct >= 0.05, ...) no escribe nada en los
+#   tramos muy chicos, donde el texto no entra.
+# - Los colores son los de la paleta (1.3).
+
+g_estado_cg <- ggplot(estado_cg, aes(x = n, y = evento, fill = estado)) +
+  geom_col(position = position_fill(reverse = TRUE), width = 0.6) +
+  geom_text(aes(label = if_else(pct >= 0.05,
+                                paste0(percent(pct, accuracy = 1), " (", n, ")"), "")),
+            position = position_fill(vjust = 0.5, reverse = TRUE), size = 3.3) +
+  scale_fill_manual(values = c("Confirmado"              = azul,
+                               "Sospechoso / en estudio" = azul_claro,
+                               "Descartado"              = "grey85")) +
+  scale_x_continuous(labels = percent, expand = expansion(mult = c(0, 0.02))) +
+  labs(
+    title    = "Estado del diagnóstico de los niños notificados",
+    subtitle = paste0("% de niños de cada evento. ", provincia_analisis, ", ", anio_analisis),
+    x = NULL, y = NULL, fill = NULL,
+    caption  = paste("Fuente: SNVS 2.0. Sífilis: casos notificados de sífilis congénita.",
+                     "Chagas y VIH: niños expuestos. Entre paréntesis: cantidad de niños.")
+  ) +
+  tema_etmi +
+  theme(legend.position = "top", legend.justification = "left",
+        panel.grid = element_blank())
+
+g_estado_cg
+
+
+# 6. Calidad de los datos: tabla semáforo de completitud ------------------------
 #
 # Una sola tabla que compara los tres eventos: para cada variable, el % de
 # registros con dato en cada base. Así se ve qué datos faltan antes de
@@ -576,7 +665,7 @@ g_acum_cg
 # de indicadores.
 
 
-## 5.1 Las seis bases y las variables a evaluar --------------------------------
+## 6.1 Las seis bases y las variables a evaluar --------------------------------
 # ⚠️ Poné los nombres de TUS objetos: las bases tal como se importaron,
 #    antes de limpiarlas o pasarlas a una fila por caso.
 # Los nombres de la lista ("Chagas_Embarazadas"...) van a ser las columnas
@@ -602,7 +691,7 @@ umbral_verde    <- 0.95
 umbral_amarillo <- 0.80
 
 
-## 5.2 Calcular la completitud --------------------------------------------------
+## 6.2 Calcular la completitud --------------------------------------------------
 # completitud_tabla() hace lo mismo que la tabla semáforo que ya tenés:
 # pasa la base a formato largo y calcula, por variable, el % de celdas que
 # no son NA ni vacías.
@@ -626,7 +715,7 @@ completitud <- map(tablas, completitud_tabla) |>
 completitud
 
 
-## 5.3 La tabla semáforo --------------------------------------------------------
+## 6.3 La tabla semáforo --------------------------------------------------------
 # Para gt la tabla tiene que estar en formato ANCHO: una columna por base.
 #   - pivot_wider() pasa de largo a ancho.
 #   - rowMeans() calcula el promedio de cada fila, para ordenar: las
@@ -678,6 +767,7 @@ tabla_semaforo
 
 
 
+
 # BONUS: un gráfico interactivo -----------------------------------------------
 #
 # Los gráficos de ggplot son imágenes fijas. Un gráfico interactivo se ve
@@ -720,7 +810,6 @@ hc_acum_cg <- highchart() |>
               align = "left") |>
   hc_yAxis(title = list(text = "Casos acumulados"), min = 0, allowDecimals = FALSE) |>
   hc_tooltip(shared = TRUE) |>
-  hc_plotOptions(series = list(marker = list(enabled = FALSE))) |>
   hc_credits(enabled = TRUE, text = "Fuente: SNVS 2.0. Mes de la fecha de apertura del caso.") |>
   hc_exporting(enabled = TRUE)
 
