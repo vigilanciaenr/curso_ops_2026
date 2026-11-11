@@ -124,7 +124,7 @@ tabla_2_vih
 
 # 1.3 Prevalencia materna del VIH — provincial -------------------------------
 #   Num: embarazadas con VIH detectadas (por laboratorio o clasificación manual)
-#   Den: embarazadas con prueba del VIH realizada
+#   Den: embarazadas con prueba del VIH realizada / son nacidos vivos
 # ⚠️ La base solo tiene casos notificados: falta el denominador de otra fuente
 
 prevalencia_vih <- vih_emb |>
@@ -311,6 +311,7 @@ ch_emb <- clas_ch_emb |> filter(year(fecha_ref) == anio_analisis)
 # 3.1 Cobertura de tamizaje de Chagas en embarazadas (por departamento) ------
 #   Num: embarazadas con serología para T. cruzi realizada
 #   Den: nacidos vivos
+
 # ⚠️ Denominador aproximado: el indicador pide embarazadas en APN
 testeadas_ch_depto <- ch_emb |>
   group_by(departamento_residencia) |>
@@ -391,6 +392,7 @@ tabla_2_ch
 #   Num: casos de Chagas congénito confirmados
 #   Den: nacidos de madres T. cruzi+ con diagnóstico cerrado
 #        (confirmados + descartados)
+
 # ⚠️ Los sospechosos (menores de 10 meses sin método directo positivo) y
 #    los sin laboratorio quedan afuera: todavía no tienen diagnóstico.
 

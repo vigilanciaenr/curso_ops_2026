@@ -17,6 +17,7 @@ cat("Vinculados:",
     paste0("(", round(100 * mean(vinculacion_chagas), 1), "%)"))
 
 # VIH
+
 vinculacion_vih <- clas_vih_cg$nro_doc %in% na.omit(clas_vih_emb$nro_doc)
 
 cat("Vinculados:",
