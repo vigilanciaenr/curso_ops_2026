@@ -8,14 +8,53 @@
 #
 #  0. Paquetes y datos
 #  1. Preparar los datos
-#  2. Paso a paso: de un gráfico simple a uno claro
+#  2. APRENDER: un gráfico paso a paso
+#  ---- desde acá, los gráficos del informe ----
 #  3. Gráficos por departamento
 #  4. Gráficos por mes
 #  5. Gráficos por evento
 #  6. Calidad de los datos: tabla semáforo de completitud
+#  BONUS: un gráfico interactivo
 #
-# Trabaja con un año de datos (anio_analisis). Los mapas quedan para la
-# próxima clase.
+# Trabaja con un año de datos (anio_analisis). 
+#
+# -----------------------------------------------------------------------------
+# Marcas en el script
+# -----------------------------------------------------------------------------
+#   👀  mirar un paso del aprendizaje (sección 2). 
+#   🔎  mirar una tabla intermedia, para revisar los números.
+#   📊  un GRÁFICO del informe: este es el objeto que se llama desde nuestro informe en Quarto.
+#   📋  una TABLA del informe.
+#
+# -----------------------------------------------------------------------------
+# Índice de gráficos y tablas del informe (para copiar en el Quarto)
+# -----------------------------------------------------------------------------
+# Cómo se nombran:  graf_<evento>_<población>_<qué mide>_<desagregación>
+
+#   evento:        sifilis, chagas, vih; "todos" si compara los tres
+#   población:     emb (embarazadas), cg (congénito, niños)
+#   qué mide:      prev (prevalencia), tasa, casos, casos_acum, estado_diag
+#   desagregación: depto (por departamento), mes (por mes)
+
+# Todos empiezan con graf_ (o tabla_): en RStudio, al escribir "graf_" el
+# autocompletado muestra la lista completa.
+#
+#   📊 graf_sifilis_emb_prev_depto       3.1  Prevalencia materna de sífilis (S6) por departamento
+#   📊 graf_chagas_emb_prev_depto        3.2  Prevalencia materna de Chagas (C2) por departamento
+#   📊 graf_sifilis_cg_tasa_depto        3.3  Tasa de sífilis congénita (S1) por departamento
+#   📊 graf_sifilis_emb_casos_mes        4.3  Embarazadas con sífilis por mes
+#   📊 graf_chagas_emb_casos_mes         4.5  Embarazadas con Chagas por mes
+#   📊 graf_vih_emb_casos_mes            4.6  Embarazadas con VIH por mes
+#   📊 graf_sifilis_cg_casos_mes         4.7  Sífilis congénita confirmada por mes
+#   📊 graf_chagas_cg_casos_mes          4.7b Chagas congénito confirmado por mes
+#   📋 tabla_todos_cg_casos_anio         4.7c 3 Eventos: Casos congénitos confirmados en el año
+#   📊 graf_todos_cg_casos_acum_mes      4.8  3 Eventos: Casos congénitos acumulados en el año
+#   📊 graf_todos_cg_estado_diag         5.2  3 Eventos: Estado del diagnóstico de los niños
+#   📋 tabla_completitud_semaforo        6.3  Completitud del registro (semáforo)
+#   📊 graf_todos_cg_casos_acum_mes_interactivo   BONUS  Versión interactiva de 4.8
+
+
+
 # =============================================================================
 
 
@@ -31,8 +70,7 @@ pacman::p_load(here, tidyverse, scales, gt)
 # ⚠️ Poné el nombre y la carpeta de tu script de indicadores.
 source(here("indicadores.R"))
 
-# Sin bases, para practicar: datos ficticios que dejan los mismos objetos.
-# source(here("00_datos_ejemplo.R"))
+
 
 
 # 1. Preparar los datos -------------------------------------------------------
@@ -41,11 +79,15 @@ source(here("indicadores.R"))
 # primero se arma una tabla con los números listos, y después se grafica.
 #
 # Lo que hay que cuidar al preparar los datos:
+
 #   - Usar lo que ya calculó el script de indicadores, sin volver a calcular.
+
 #   - Formato largo: una fila por cada cosa que se dibuja (una barra, un
 #     punto). Cada columna es algo del gráfico: eje x, eje y, color.
+
 #   - Los ceros tienen que estar en la tabla: un mes o un departamento sin
 #     casos tiene que aparecer con 0, no faltar.
+
 #   - Mirar la tabla antes de graficar. Si un gráfico se ve raro, el
 #     problema casi siempre está en la tabla.
 
@@ -92,8 +134,7 @@ v19 <- prevalencia_vih |>
 
 indicadores <- bind_rows(s1, s6, c2, c5, v1, v19)
 
-# Mirar la tabla: el valor provincial de cada indicador
-indicadores |> filter(departamento_residencia == "Total provincial")
+indicadores   # 🔎
 
 
 ## 1.3 Tema y colores para todos los gráficos ---------------------------------
@@ -123,9 +164,16 @@ meses_abrev <- c("Ene", "Feb", "Mar", "Abr", "May", "Jun",
                  "Jul", "Ago", "Sep", "Oct", "Nov", "Dic")
 
 
-# 2. Paso a paso: de un gráfico simple a uno claro -----------------------------
+
+
+# 2. APRENDER: un gráfico paso a paso ------------------------------------------
 #
-# Un mismo gráfico en ocho pasos (0 a 7). En cada paso se cambia UNA cosa.
+# Esta sección es para aprender. Los objetos g_paso0 a g_paso8 (👀) NO van
+# al informe: el gráfico terminado está en 3.1, armado completo, sin
+# depender de esta sección. Se podría borrar la sección 2 entera y el resto
+# del script seguiría funcionando.
+#
+# Un mismo gráfico en nueve pasos (0 a 8). En cada paso se cambia UNA cosa.
 # Pregunta del gráfico: ¿en qué departamentos la prevalencia materna de
 # sífilis es más alta?
 #
@@ -143,6 +191,8 @@ meses_abrev <- c("Ene", "Feb", "Mar", "Abr", "May", "Jun",
 prev_depto_sf <- indicadores |>
   filter(codigo == "S6", departamento_residencia != "Total provincial")
 
+prev_depto_sf   # 🔎
+
 
 ## Paso 0: el gráfico sin editar nada ------------------------------------------
 # Funciona, pero: los nombres se pisan, el orden es alfabético, no se sabe
@@ -151,7 +201,7 @@ prev_depto_sf <- indicadores |>
 g_paso0 <- ggplot(prev_depto_sf, aes(x = departamento_residencia, y = valor)) +
   geom_col()
 
-g_paso0
+g_paso0   # 👀
 
 
 ## Paso 1: barras horizontales y ordenadas -------------------------------------
@@ -164,7 +214,7 @@ g_paso1 <- ggplot(prev_depto_sf,
                   aes(x = valor, y = fct_reorder(departamento_residencia, valor))) +
   geom_col(width = 0.7)
 
-g_paso1
+g_paso1   # 👀
 
 
 ## Paso 2: los valores en el eje x --------------------------------------------
@@ -179,7 +229,7 @@ g_paso1
 g_paso2 <- g_paso1 +
   scale_x_continuous(n.breaks = 10, expand = expansion(mult = c(0, 0.05)))
 
-g_paso2
+g_paso2   # 👀
 
 
 ## Paso 3: probar números al lado de las barras -------------------------------
@@ -190,7 +240,7 @@ g_paso3 <- g_paso2 +
   geom_text(aes(label = paste0("(", n, "/", N, ")")),
             hjust = -0.1, size = 3.2, color = "grey30")
 
-g_paso3
+g_paso3   # 👀
 
 
 ## Paso 4: sacar los números ----------------------------------------------------
@@ -202,22 +252,22 @@ g_paso3
 
 g_paso4 <- g_paso2
 
-g_paso4
+g_paso4   # 👀
 
 
 ## Paso 5: color con un propósito: un gradiente --------------------------------
 # El color repite el valor: más oscuro = prevalencia más alta.
 # - aes(fill = valor): el relleno depende del valor.
 # - scale_fill_gradient(): de azul_claro (valores bajos) a azul (valores
-#   altos), los colores definidos en 1.3. Un solo color en distintas intensidades se lee mejor
-#   que muchos colores, y funciona también para quien no distingue colores.
+#   altos), los colores definidos en 1.3. Un solo color en distintas
+#   intensidades se lee mejor que muchos colores.
 # - guide = "none": sin leyenda, porque el valor ya se lee en el eje x.
 
 g_paso5 <- g_paso4 +
   aes(fill = valor) +
   scale_fill_gradient(low = azul_claro, high = azul, guide = "none")
 
-g_paso5
+g_paso5   # 👀
 
 
 ## Paso 6: textos que explican ------------------------------------------------
@@ -236,7 +286,7 @@ g_paso6 <- g_paso5 +
     caption  = "Fuente: SNVS 2.0 y estadísticas vitales. (Calculado en base a nacidos vivos)"
   )
 
-g_paso6
+g_paso6   # 👀
 
 
 ## Paso 7: sacar lo que sobra ------------------------------------------------
@@ -248,29 +298,84 @@ g_paso7 <- g_paso6 +
   tema_etmi +
   theme(panel.grid.major.y = element_blank())
 
-g_paso7
+g_paso7   # 👀
+
+
+## Paso 8 (opcional): probar otros temas ---------------------------------------
+# ggplot trae varios temas listos. Para probar uno, cambiá theme_classic()
+# por cualquiera de estos:
+#   theme_gray()      -> el predeterminado: fondo gris, grilla blanca
+#   theme_bw()        -> fondo blanco, borde y grilla gris
+#   theme_minimal()   -> sin borde ni fondo, solo grilla (la base de tema_etmi)
+#   theme_classic()   -> ejes con línea, sin grilla
+#   theme_light()     -> como bw, con líneas más finas
+#   theme_linedraw()  -> líneas negras finas y marcadas
+#   theme_dark()      -> fondo oscuro
+#   theme_void()      -> sin ejes ni grilla (útil para mapas)
+# Se parte del paso 6, que todavía no tiene tema.
+# ⚠️ Un tema completo reemplaza a tema_etmi: se pierden el título en negrita
+#    y los demás ajustes del paso 7.
+
+g_paso8 <- g_paso6 +
+  theme_classic()
+
+g_paso8   # 👀
+
+
+
+
+# =============================================================================
+# DESDE ACÁ: GRÁFICOS Y TABLAS DEL INFORME (📊 y 📋)
+# =============================================================================
 
 
 # 3. Gráficos por departamento ------------------------------------------------
 #
-# El mismo diseño del paso 7, aplicado a otros indicadores. Cada uno es un
+# El mismo diseño del paso 7, aplicado a cada indicador. Cada uno es un
 # gráfico aparte, con su propio eje: no se comparan los largos de las barras
 # de un gráfico con los de otro.
 #
+# Cada gráfico se arma completo, de principio a fin. Los datos entran con
+# |> : escribir  datos |> ggplot(aes(...))  es lo mismo que
+# ggplot(datos, aes(...)). Así el filtro y el gráfico quedan juntos.
+#
 # VIH no aparece: en el script de indicadores sus indicadores son
 # provinciales, no por departamento.
-# Chagas congénito tampoco: tiene muy pocos casos por departamento para un
-# gráfico (ver 3.3).
+
+# Chagas congénito (C5) tampoco: tiene muy pocos casos por departamento
+# para un gráfico.
 
 
-## 3.1 Prevalencia materna de Chagas por departamento --------------------------
+## 3.1 Prevalencia materna de sífilis por departamento (S6) -------------------
+# Es el gráfico que se construyó paso a paso en la sección 2, ya terminado.
 
-prev_depto_ch <- indicadores |>
-  filter(codigo == "C2", departamento_residencia != "Total provincial")
+graf_sifilis_emb_prev_depto <- indicadores |>
+  filter(codigo == "S6", departamento_residencia != "Total provincial") |>
+  ggplot(aes(x = valor, y = fct_reorder(departamento_residencia, valor),
+             fill = valor)) +
+  geom_col(width = 0.7) +
+  scale_x_continuous(n.breaks = 10, expand = expansion(mult = c(0, 0.05))) +
+  scale_fill_gradient(low = azul_claro, high = azul, guide = "none") +
+  labs(
+    title    = "TÍTULO CON LA CONCLUSIÓN: escribilo después de mirar el gráfico",
+    subtitle = paste0("Prevalencia materna de sífilis por departamento. ",
+                      provincia_analisis, ", ", anio_analisis),
+    x = "Embarazadas con sífilis / nacidos vivos (%)", y = NULL,
+    caption  = "Fuente: SNVS 2.0 y estadísticas vitales. (Calculado en base a nacidos vivos)"
+  ) +
+  tema_etmi +
+  theme(panel.grid.major.y = element_blank())
 
-g_prev_depto_ch <- ggplot(prev_depto_ch,
-                          aes(x = valor, y = fct_reorder(departamento_residencia, valor),
-                              fill = valor)) +
+# 📊📊📊 GRÁFICO DEL INFORME 📊📊📊
+graf_sifilis_emb_prev_depto
+
+
+## 3.2 Prevalencia materna de Chagas por departamento (C2) --------------------
+
+graf_chagas_emb_prev_depto <- indicadores |>
+  filter(codigo == "C2", departamento_residencia != "Total provincial") |>
+  ggplot(aes(x = valor, y = fct_reorder(departamento_residencia, valor),
+             fill = valor)) +
   geom_col(width = 0.7) +
   scale_x_continuous(n.breaks = 10, expand = expansion(mult = c(0, 0.05))) +
   scale_fill_gradient(low = azul_claro, high = azul, guide = "none") +
@@ -284,17 +389,16 @@ g_prev_depto_ch <- ggplot(prev_depto_ch,
   tema_etmi +
   theme(panel.grid.major.y = element_blank())
 
-g_prev_depto_ch
+# 📊📊📊 GRÁFICO DEL INFORME 📊📊📊
+graf_chagas_emb_prev_depto
 
 
-## 3.2 Sífilis congénita por departamento --------------------------------------
+## 3.3 Tasa de sífilis congénita por departamento (S1) ------------------------
 
-sc_depto <- indicadores |>
-  filter(codigo == "S1", departamento_residencia != "Total provincial")
-
-g_sc_depto <- ggplot(sc_depto,
-                     aes(x = valor, y = fct_reorder(departamento_residencia, valor),
-                         fill = valor)) +
+graf_sifilis_cg_tasa_depto <- indicadores |>
+  filter(codigo == "S1", departamento_residencia != "Total provincial") |>
+  ggplot(aes(x = valor, y = fct_reorder(departamento_residencia, valor),
+             fill = valor)) +
   geom_col(width = 0.7) +
   scale_x_continuous(n.breaks = 10, expand = expansion(mult = c(0, 0.05))) +
   scale_fill_gradient(low = azul_claro, high = azul, guide = "none") +
@@ -308,7 +412,8 @@ g_sc_depto <- ggplot(sc_depto,
   tema_etmi +
   theme(panel.grid.major.y = element_blank())
 
-g_sc_depto
+# 📊📊📊 GRÁFICO DEL INFORME 📊📊📊
+graf_sifilis_cg_tasa_depto
 
 
 
@@ -341,9 +446,16 @@ marcas_vih <- vih_emb |>
   mutate(caso = clasificacion %in% "Positivo" |
            clasificacion_manual_del_caso %in% positivos_manual_vih)
 
-# Sífilis congénita
+# Congénito
 marcas_sf_cg <- sf_cg |>
-  mutate(caso = clasificacion_final == "Confirmado")
+  mutate(caso = clasificacion_final %in% "Confirmado")
+
+marcas_ch_cg <- ch_cg |>
+  mutate(caso = clasificacion %in% "Confirmado")
+
+marcas_vih_cg <- vih_cg |>
+  mutate(caso = clasificacion %in% "Positivo")
+
 
 
 ## 4.2 Sífilis: contar los casos por mes, paso a paso -------------------------
@@ -359,7 +471,7 @@ mensual_sf <- marcas_sf |>
   summarise(casos = sum(caso), .groups = "drop") |>
   complete(mes = 1:12, fill = list(casos = 0))
 
-mensual_sf
+mensual_sf   # 🔎
 
 
 ## 4.3 Embarazadas con sífilis por mes -----------------------------------------
@@ -371,7 +483,7 @@ mensual_sf
 # - theme(panel.grid.major.x = element_blank()): saca las líneas verticales;
 #   quedan las horizontales, que ayudan a leer el valor en el eje y.
 
-g_mes_sf <- ggplot(mensual_sf, aes(x = mes, y = casos)) +
+graf_sifilis_emb_casos_mes <- ggplot(mensual_sf, aes(x = mes, y = casos)) +
   geom_col(fill = azul, width = 0.7) +
   scale_x_continuous(breaks = 1:12, labels = meses_abrev) +
   scale_y_continuous(breaks = breaks_pretty(n = 3),
@@ -385,7 +497,8 @@ g_mes_sf <- ggplot(mensual_sf, aes(x = mes, y = casos)) +
   tema_etmi +
   theme(panel.grid.major.x = element_blank())
 
-g_mes_sf
+# 📊📊📊 GRÁFICO DEL INFORME 📊📊📊
+graf_sifilis_emb_casos_mes
 
 
 ## 4.4 Los demás eventos: la misma cuenta, como función -------------------------
@@ -406,13 +519,17 @@ contar_por_mes <- function(tabla) {
 mensual_ch    <- contar_por_mes(marcas_ch)
 mensual_vih   <- contar_por_mes(marcas_vih)
 mensual_sf_cg <- contar_por_mes(marcas_sf_cg)
+mensual_ch_cg <- contar_por_mes(marcas_ch_cg)
 
-
+mensual_ch      # 🔎
+mensual_vih     # 🔎
+mensual_sf_cg   # 🔎
+mensual_ch_cg   # 🔎
 
 ## 4.5 Embarazadas con Chagas por mes ------------------------------------------
 # El mismo gráfico que 4.3. Cambian la tabla y el título.
 
-g_mes_ch <- ggplot(mensual_ch, aes(x = mes, y = casos)) +
+graf_chagas_emb_casos_mes <- ggplot(mensual_ch, aes(x = mes, y = casos)) +
   geom_col(fill = azul, width = 0.7) +
   scale_x_continuous(breaks = 1:12, labels = meses_abrev) +
   scale_y_continuous(breaks = breaks_pretty(n = 3),
@@ -426,14 +543,15 @@ g_mes_ch <- ggplot(mensual_ch, aes(x = mes, y = casos)) +
   tema_etmi +
   theme(panel.grid.major.x = element_blank())
 
-g_mes_ch
+# 📊📊📊 GRÁFICO DEL INFORME 📊📊📊
+graf_chagas_emb_casos_mes
 
 
 ## 4.6 Embarazadas con VIH por mes ---------------------------------------------
 # Con tan pocos casos por mes, las subidas y bajadas pueden ser azar: no
 # conviene sacar conclusiones de un mes solo.
 
-g_mes_vih <- ggplot(mensual_vih, aes(x = mes, y = casos)) +
+graf_vih_emb_casos_mes <- ggplot(mensual_vih, aes(x = mes, y = casos)) +
   geom_col(fill = azul, width = 0.7) +
   scale_x_continuous(breaks = 1:12, labels = meses_abrev) +
   scale_y_continuous(breaks = breaks_pretty(n = 3),
@@ -445,18 +563,22 @@ g_mes_vih <- ggplot(mensual_vih, aes(x = mes, y = casos)) +
     caption  = "Fuente: SNVS 2.0. Mes de la fecha de apertura del caso."
   ) +
   tema_etmi +
-  theme(panel.grid.major.x = element_blank())
+  theme(panel.grid.major.x = element_blank(),
+        aspect.ratio = 0.25)
 
-g_mes_vih
+# 📊📊📊 GRÁFICO DEL INFORME 📊📊📊
+graf_vih_emb_casos_mes
 
 
 ## 4.7 Sífilis congénita por mes -----------------------------------------------
 # El mismo gráfico, con los casos confirmados de sífilis congénita.
-# Chagas y VIH congénitos tienen muy pocos casos en el año para graficarlos
-# por mes: alcanza con el total (la tabla de abajo).
+# Va achatado (aspect.ratio) y con barras más angostas, igual que Chagas
+# congénito en 4.7b, para que los dos se puedan comparar.
+# VIH congénito tiene muy pocos casos en el año para graficarlo por mes:
+# alcanza con el total (la tabla de 4.7c).
 
-g_mes_sf_cg <- ggplot(mensual_sf_cg, aes(x = mes, y = casos)) +
-  geom_col(fill = azul, width = 0.7) +
+graf_sifilis_cg_casos_mes <- ggplot(mensual_sf_cg, aes(x = mes, y = casos)) +
+  geom_col(fill = azul, width = 0.5) +
   scale_x_continuous(breaks = 1:12, labels = meses_abrev) +
   scale_y_continuous(breaks = breaks_pretty(n = 3),
                      expand = expansion(mult = c(0, 0.1))) +
@@ -467,15 +589,55 @@ g_mes_sf_cg <- ggplot(mensual_sf_cg, aes(x = mes, y = casos)) +
     caption  = "Fuente: SNVS 2.0. Incluye probables confirmados por clasificación manual."
   ) +
   tema_etmi +
-  theme(panel.grid.major.x = element_blank())
+  theme(panel.grid.major.x = element_blank(),
+        aspect.ratio = 0.25)
 
-g_mes_sf_cg
+# 📊📊📊 GRÁFICO DEL INFORME 📊📊📊
+graf_sifilis_cg_casos_mes
 
-# Casos congénitos confirmados en el año, por evento
-indicadores |>
+
+
+## 4.7b Chagas congénito por mes ---------------------------------------------
+# Con pocos casos, un eje de 0 a 2 ocupa toda la altura y un solo caso
+# parece una barra enorme. Para que no engañe:
+# - aspect.ratio = 0.25: el panel es 4 veces más ancho que alto.
+# - coord_cartesian(ylim = ...): el mismo eje y que sífilis congénita (4.7).
+#   max() toma el mes con más casos de los dos eventos, así ninguna barra
+#   queda cortada.
+# - El subtítulo dice el total del año, para leerlo desde el principio.
+
+graf_chagas_cg_casos_mes <- ggplot(mensual_ch_cg, aes(x = mes, y = casos)) +
+  geom_col(fill = azul, width = 0.5) +
+  scale_x_continuous(breaks = 1:12, labels = meses_abrev) +
+  scale_y_continuous(breaks = breaks_pretty(n = 3),
+                     expand = expansion(mult = c(0, 0.1))) +
+  coord_cartesian(ylim = c(0, max(mensual_sf_cg$casos, mensual_ch_cg$casos))) +
+  labs(
+    title    = "Casos confirmados de Chagas congénito por mes",
+    subtitle = paste0(sum(mensual_ch_cg$casos), " casos en el año. ",
+                      provincia_analisis, ", ", anio_analisis,
+                      ". Misma escala que sífilis congénita"),
+    x = NULL, y = "Casos",
+    caption  = "Fuente: SNVS 2.0."
+  ) +
+  tema_etmi +
+  theme(panel.grid.major.x = element_blank(),
+        aspect.ratio = 0.25)
+
+# 📊📊📊 GRÁFICO DEL INFORME 📊📊📊
+graf_chagas_cg_casos_mes
+
+
+## 4.7c Casos congénitos confirmados en el año (tabla) --------------------------
+# El total del año de los tres eventos, tomado de los indicadores.
+
+tabla_todos_cg_casos_anio <- indicadores |>
   filter(codigo %in% c("S1", "C5", "V1"),
          departamento_residencia == "Total provincial") |>
   select(indicador, casos = n)
+
+# 📋📋📋 TABLA DEL INFORME 📋📋📋
+tabla_todos_cg_casos_anio
 
 
 ## 4.8 Los tres eventos congénitos: casos acumulados en el año (líneas) --------
@@ -483,19 +645,8 @@ indicadores |>
 # Con pocos casos por mes, la curva ACUMULADA se lee mejor que los casos de
 # cada mes: no salta, y muestra a qué ritmo crece el total de cada evento.
 # Al final de cada línea queda el total del año.
-#
-# 1) Marcar los casos de Chagas y VIH congénitos, con los mismos criterios
-#    del script de indicadores (diagnóstico confirmado / positivo).
-#    ⚠️ Revisá los valores con count(ch_cg, clasificacion) y
-#       count(vih_cg, clasificacion).
 
-marcas_ch_cg <- ch_cg |>
-  mutate(caso = clasificacion == "Confirmado")
-
-marcas_vih_cg <- vih_cg |>
-  mutate(caso = clasificacion == "Positivo")
-
-# 2) Contar por mes con la función de 4.4, agregar el nombre del evento y
+# 1) Contar por mes con la función de 4.4, agregar el nombre del evento y
 #    juntar las tres tablas.
 #    - bind_rows(): pone las tres tablas una debajo de la otra.
 #    - group_by(evento) + cumsum(): suma acumulada mes a mes, por separado
@@ -510,9 +661,9 @@ acumulado_cg <- bind_rows(
   mutate(acumulados = cumsum(casos)) |>
   ungroup()
 
-acumulado_cg
+acumulado_cg   # 🔎
 
-# 3) El gráfico.
+# 2) El gráfico.
 #    - color = evento: una línea por evento, cada una con su color.
 #    - geom_step(): dibuja una escalera; el total sube cuando aparecen casos.
 #    - El nombre de cada evento va escrito al final de su línea, con su
@@ -524,7 +675,8 @@ acumulado_cg
 etiquetas_finales <- acumulado_cg |>
   filter(mes == 12)
 
-g_acum_cg <- ggplot(acumulado_cg, aes(x = mes, y = acumulados, color = evento)) +
+graf_todos_cg_casos_acum_mes <- ggplot(acumulado_cg,
+                                       aes(x = mes, y = acumulados, color = evento)) +
   geom_step(linewidth = 1, direction = "mid") +
   geom_point(data = etiquetas_finales, size = 2.5) +
   geom_text(data = etiquetas_finales,
@@ -545,12 +697,15 @@ g_acum_cg <- ggplot(acumulado_cg, aes(x = mes, y = acumulados, color = evento)) 
   tema_etmi +
   theme(panel.grid.major.x = element_blank())
 
-g_acum_cg
+# 📊📊📊 GRÁFICO DEL INFORME 📊📊📊
+graf_todos_cg_casos_acum_mes
 
 
 ## 4.9 Serie por año (para cuando haya más de un año) --------------------------
 # Es el mismo tipo de gráfico, con el año en lugar del mes. Necesita una
 # tabla con una fila por año, que todavía no tenemos.
+
+
 
 
 # 5. Gráficos por evento ------------------------------------------------------
@@ -616,7 +771,7 @@ estado_cg <- bind_rows(estado_sf, estado_ch, estado_vih) |>
                                             "Sospechoso / en estudio",
                                             "Descartado")))
 
-estado_cg
+estado_cg   # 🔎
 
 
 ## 5.2 El gráfico: barras apiladas al 100 % ------------------------------------
@@ -629,7 +784,7 @@ estado_cg
 #   tramos muy chicos, donde el texto no entra.
 # - Los colores son los de la paleta (1.3).
 
-g_estado_cg <- ggplot(estado_cg, aes(x = n, y = evento, fill = estado)) +
+graf_todos_cg_estado_diag <- ggplot(estado_cg, aes(x = n, y = evento, fill = estado)) +
   geom_col(position = position_fill(reverse = TRUE), width = 0.6) +
   geom_text(aes(label = if_else(pct >= 0.05,
                                 paste0(percent(pct, accuracy = 1), " (", n, ")"), "")),
@@ -649,7 +804,10 @@ g_estado_cg <- ggplot(estado_cg, aes(x = n, y = evento, fill = estado)) +
   theme(legend.position = "top", legend.justification = "left",
         panel.grid = element_blank())
 
-g_estado_cg
+# 📊📊📊 GRÁFICO DEL INFORME 📊📊📊
+graf_todos_cg_estado_diag
+
+
 
 
 # 6. Calidad de los datos: tabla semáforo de completitud ------------------------
@@ -712,7 +870,7 @@ completitud_tabla <- function(base) {
 completitud <- map(tablas, completitud_tabla) |>
   bind_rows(.id = "tabla")
 
-completitud
+completitud   # 🔎
 
 
 ## 6.3 La tabla semáforo --------------------------------------------------------
@@ -727,7 +885,7 @@ semaforo_ancho <- completitud |>
   arrange(promedio) |>
   select(-promedio)
 
-semaforo_ancho
+semaforo_ancho   # 🔎
 
 # - tab_spanner_delim(delim = "_"): usa el "_" de los nombres de columna
 #   ("Chagas_Embarazadas") para armar el encabezado en dos niveles: arriba
@@ -740,7 +898,7 @@ semaforo_ancho
 #     de umbral_verde a 100 %      -> verde
 # - sub_missing(): escribe "—" donde la variable no existe en esa base.
 
-tabla_semaforo <- semaforo_ancho |>
+tabla_completitud_semaforo <- semaforo_ancho |>
   gt(locale = "es") |>
   tab_header(
     title    = "Completitud del registro por variable y evento",
@@ -763,7 +921,8 @@ tabla_semaforo <- semaforo_ancho |>
     "Faltantes: NA, celdas vacías y celdas con espacios. —: la variable no está en esa base. ",
     "Fuente: SNVS 2.0."))
 
-tabla_semaforo
+# 📋📋📋 TABLA DEL INFORME 📋📋📋
+tabla_completitud_semaforo
 
 
 
@@ -777,6 +936,7 @@ tabla_semaforo
 #
 # Rehacemos el gráfico de casos congénitos acumulados (4.8) con highcharter,
 # un paquete que usa la biblioteca Highcharts.
+# ⚠️ Solo se ve en informes HTML: en un Word o un PDF no funciona.
 
 
 pacman::p_load(highcharter)
@@ -798,7 +958,7 @@ serie_vih <- acumulado_cg |> filter(evento == "VIH")     |> pull(acumulados)
 #      tres eventos juntos.
 #    - hc_exporting(): agrega un menú para descargar la imagen o los datos.
 
-hc_acum_cg <- highchart() |>
+graf_todos_cg_casos_acum_mes_interactivo <- highchart() |>
   hc_chart(type = "line") |>
   hc_xAxis(categories = meses_abrev) |>
   hc_add_series(name = "Sífilis", data = serie_sf,  color = azul,       step = "center") |>
@@ -813,5 +973,5 @@ hc_acum_cg <- highchart() |>
   hc_credits(enabled = TRUE, text = "Fuente: SNVS 2.0. Mes de la fecha de apertura del caso.") |>
   hc_exporting(enabled = TRUE)
 
-hc_acum_cg
-
+# 📊📊📊 GRÁFICO DEL INFORME (interactivo) 📊📊📊
+graf_todos_cg_casos_acum_mes_interactivo
