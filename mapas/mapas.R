@@ -206,24 +206,8 @@ normalizar <- function(x) {
 mendoza <- mendoza |> mutate(depto_clave = normalizar(nam))
 
 
-## 3.2 Controlar antes de unir -------------------------------------------------------
-# anti_join() devuelve las filas de la primera tabla que NO encuentran
-# pareja en la segunda. Se controlan todos los indicadores de una vez.
-#   - Tabla vacía: todos los departamentos tienen su polígono.
-#   - Si aparece alguno: el nombre es distinto en las dos fuentes.
 
-indicadores |>
-  filter(departamento_residencia != "Total provincial") |>      # solo departamentos
-  mutate(depto_clave = normalizar(departamento_residencia)) |>  # la misma clave
-  anti_join(st_drop_geometry(mendoza), by = "depto_clave") |>   # los que no tienen pareja
-  distinct(departamento_residencia)                             # cada nombre una vez
-
-# st_drop_geometry() saca los polígonos: anti_join() compara tablas comunes.
-# Si aparece alguno, se corrige dentro de normalizar() agregando una línea,
-# por ejemplo:  x <- if_else(x == "GENERAL SAN MARTIN", "SAN MARTIN", x)
-
-
-## 3.3 Unir cada indicador con el mapa ----------------------------------------------
+## 3.2 Unir cada indicador con el mapa ----------------------------------------------
 # Para cada indicador, la misma receta:
 #   1. quedarse con ese indicador y sacar la fila "Total provincial"
 #   2. armar la clave
@@ -287,13 +271,7 @@ mapa_paso1
 # Los colores: un solo tono, de claro (valores bajos) a oscuro (altos).
 # Es un mapa de sífilis, así que usa los azules de colores_sifilis
 # (sección 0).
-#
-# ¿Y los cortes de Jenks (categorías)? Con 18 departamentos no hacen falta:
-# un degradé continuo se lee bien y no esconde diferencias. Con 4 o 5
-# categorías quedarían 3 o 4 departamentos por clase, y dos valores casi
-# iguales podrían caer en colores distintos solo por dónde cae el corte.
-# Las categorías sirven cuando hay muchas unidades (los 529 departamentos
-# del país) o cuando el mapa se imprime en blanco y negro.
+
 
 mapa_paso2 <- ggplot(mendoza_s6) +
   geom_sf(aes(fill = valor),
@@ -341,7 +319,7 @@ mapa_paso4
 
 ## Paso 5. Escala y norte ---------------------------------------------------------------
 
-mapa_paso5 <- mapa_paso4 +
+mapa_paso5 <- mapa_paso3 +
   annotation_scale(location = "bl",              # escala abajo a la izquierda (bottom left)
                    width_hint = 0.25,            # ocupa 1/4 del ancho del mapa
                    style = "ticks") +            # una línea con marcas
@@ -410,13 +388,11 @@ mapa_paso7
 # ▶ mapa_prevalencia_sifilis_depto, mapa_prevalencia_chagas_depto
 #
 # Son los dos indicadores que aguantan un mapa por departamento: el
-# denominador son los nacidos vivos, que son muchos. Es el mapa del paso 7,
-# armado completo para cada uno, SIN los nombres de los departamentos: en el
-# informe el mapa muestra el patrón, y el detalle por departamento va en la
-# tabla. Sífilis en azules, Chagas en naranjas.
+# denominador son los nacidos vivos. Se utiliza el tema armado para mapas:
+# Sífilis en azules, Chagas en naranjas.
 
 
-mapa_prevalencia_sifilis_depto <- ggplot(mendoza_s6) +
+mapa_prevalencia_sifilis_depto_emb <- ggplot(mendoza_s6) +
   geom_sf(aes(fill = valor), color = "white", linewidth = 0.4) +
   geom_sf(data = regiones, fill = NA, color = "grey25", linewidth = 0.6) +
   scale_fill_gradient(low = colores_sifilis["claro"], high = colores_sifilis["oscuro"],
@@ -431,10 +407,10 @@ mapa_prevalencia_sifilis_depto <- ggplot(mendoza_s6) +
   tema_mapa
 
 # 🌎🌎🌎 MAPA para INFORME 🌎🌎🌎
-mapa_prevalencia_sifilis_depto
+mapa_prevalencia_sifilis_depto_emb
 
 
-mapa_prevalencia_chagas_depto <- ggplot(mendoza_c2) +
+mapa_prevalencia_chagas_depto_emb <- ggplot(mendoza_c2) +
   geom_sf(aes(fill = valor), color = "white", linewidth = 0.4) +
   geom_sf(data = regiones, fill = NA, color = "grey25", linewidth = 0.6) +
   scale_fill_gradient(low = colores_chagas["claro"], high = colores_chagas["oscuro"],
@@ -449,7 +425,7 @@ mapa_prevalencia_chagas_depto <- ggplot(mendoza_c2) +
   tema_mapa
 
 # 🌎🌎🌎 MAPA para INFORME 🌎🌎🌎
-mapa_prevalencia_chagas_depto
+mapa_prevalencia_chagas_depto_emb
 
 ## 5.2 Transmisión congénita por región sanitaria (S1 y C5) ------------------------
 # ▶ mapa_sifilis_congenita_region, mapa_chagas_congenito_region
@@ -459,7 +435,7 @@ mapa_prevalencia_chagas_depto
 # Por región se juntan más casos y el valor es más estable.
 #
 # Para la región se SUMAN los n y los N de sus departamentos y se calcula
-# el valor de nuevo. Nunca se promedian los valores.
+# el valor de nuevo. No se promedian los valores.
 
 ### S1. Sífilis congénita (por 1.000 nacidos vivos)
 
@@ -542,20 +518,25 @@ puntos_sifilis_congenita <- mendoza_s1 |>
 
 
 mapa_sifilis_congenita_casos <- ggplot() +
-  geom_sf(data = mendoza, fill = "grey88", color = "white", linewidth = 0.4) +   # departamentos de fondo
+  geom_sf(data = mendoza, fill = "grey88", color = "white", linewidth = 0.4) +
   geom_sf(data = regiones, fill = NA, color = "grey45", linewidth = 0.6) +
-  geom_sf(data = puntos_sifilis_congenita, aes(size = n),   # tamaño del círculo: los casos
-          color = colores_sifilis["oscuro"], alpha = 0.6) +                 # alpha: semitransparente
-  geom_sf_text(data = puntos_sifilis_congenita, aes(label = n),   # el número adentro
-               size = 3, color = "white", fontface = "bold") +
-  scale_size_area(max_size = 14,     # el ÁREA es proporcional a los casos (no el radio)
-                  guide = "none") +  # sin leyenda: el número ya está en el círculo
+  geom_sf(data = puntos_sifilis_congenita, aes(size = n),
+          color = colores_sifilis["oscuro"], alpha = 0.6) +
+  scale_size_area(
+    max_size = 14,               # igual que antes: el área es proporcional a los casos
+    breaks = c(1, 5, 10, 20),    # los círculos de muestra que aparecen en la referencia
+    name = "Casos"               # título de la referencia
+  ) +
   labs(
     title    = "Casos de sífilis congénita",
     subtitle = "Por departamento de residencia. El área del círculo es proporcional a los casos",
     caption  = "Fuente: SNVS 2.0. Departamentos sin círculo: sin casos."
   ) +
-  tema_mapa
+  tema_mapa +
+  theme(
+    legend.position = "inside",              # la referencia va dentro del área del mapa
+    legend.position.inside = c(0.85, 0.15)   # x e y entre 0 y 1: abajo a la derecha, donde hay espacio vacío
+  )
 
 
 # 🌎🌎🌎 MAPA para INFORME 🌎🌎🌎
@@ -570,10 +551,7 @@ mapa_sifilis_congenita_casos
 # +) y cada función empieza con add...().
 # Cada indicador es una CAPA con un nombre (group). Un menú arriba a la
 # derecha permite prender y apagar cada una.
-#
-# ⚠️ Mapa de fondo: desde septiembre de 2026 los fondos de CARTO
-#    ("CartoDB.Positron"...) piden clave de API y sin ella muestran la marca
-#    de agua "API KEY REQUIRED". Usamos OpenStreetMap, que no pide clave.
+
 
 ### Preparar: sistema de coordenadas, paletas y etiquetas
 
@@ -667,11 +645,7 @@ mapa_interactivo_prevalencias
 #     (categorias_sf_emb): los números suman lo mismo que el indicador.
 #   - Qué fecha: fecha_ref (la fecha de apertura). Muestra cuándo se
 #     notificó el caso, no cuándo ocurrió.
-#
-# ⚠️ Revisá que sf_emb tenga las columnas provincia_residencia,
-#    departamento_residencia, fecha_ref y clasificacion_final. El filtro de
-#    provincia conviene dejarlo: hay departamentos con el mismo nombre en
-#    otras provincias (San Martín, Rivadavia, La Paz...).
+
 
 ### Contar los casos por trimestre y departamento
 
