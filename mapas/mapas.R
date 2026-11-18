@@ -82,7 +82,7 @@
 pacman::p_load(here, tidyverse, scales, sf, ggspatial, ggrepel,
                leaflet, htmltools)
 
-options(scipen = 999)   # sin notación científica
+
 
 # Colores por evento --------------------------------------------------------
 # Cada evento tiene SU color en todos los mapas: sífilis en azules y Chagas
