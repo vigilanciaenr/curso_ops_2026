@@ -249,6 +249,20 @@ mendoza_c5 <- mendoza |>
   left_join(datos_c5, by = "depto_clave")
 
 
+# Casos VIH embarazadas
+
+datos_vih <- vih_emb |>
+  group_by(departamento_residencia) |>
+  summarise(
+    n_positivos = sum(hay_positivo, na.rm = TRUE), .groups = "drop") |>
+      mutate(depto_clave = normalizar(departamento_residencia)
+      )
+
+
+mendoza_vih <-  mendoza |> 
+  left_join(datos_vih, by = "depto_clave")
+
+
 # 4. Un mapa paso a paso -------------------------------------------------------
 #
 # Un mismo mapa en seis pasos. Cada paso agrega UNA cosa y se guarda en su
@@ -427,7 +441,48 @@ mapa_prevalencia_chagas_depto_emb <- ggplot(mendoza_c2) +
 # 🌎🌎🌎 MAPA para INFORME 🌎🌎🌎
 mapa_prevalencia_chagas_depto_emb
 
-## 5.2 Transmisión congénita por región sanitaria (S1 y C5) ------------------------
+
+
+
+## 5.2 Casos de VIH en embarazadas por departamento -------------------------------
+# ▶ mapa_vih_embarazadas_casos
+#
+# Un círculo en cada departamento con al menos un caso, con el tamaño según
+# la cantidad de casos. Los departamentos van de fondo en gris: dan la
+# referencia sin competir con los círculos.
+
+puntos_vih_emb <- mendoza_vih |> 
+  filter(n_positivos > 0) |>  # los departamentos sin casos no llevan círculo
+  st_point_on_surface()       # un punto DENTRO de cada departamento (puede dar avisos: no importan)
+
+
+mapa_vih_embarazadas_casos <- ggplot() +
+  geom_sf(data = mendoza, fill = "grey88", color = "white", linewidth = 0.4) +
+  geom_sf(data = regiones, fill = NA, color = "grey45", linewidth = 0.6) +
+  geom_sf(data = puntos_vih_emb, aes(size = n_positivos),
+          color = colores_sifilis["oscuro"], alpha = 0.6) +
+  scale_size_area(
+    max_size = 8,                # tamaño del círculo más grande; el área es proporcional a los casos
+    breaks   = c(1, 5, 10, 20),  # los círculos de muestra que aparecen en la referencia
+    name     = "Casos"           # título de la referencia
+  ) +
+  labs(
+    title    = "Casos de VIH en embarazadas",
+    subtitle = "Por departamento de residencia. El área del círculo es proporcional a los casos",
+    caption  = "Fuente: SNVS 2.0. Departamentos sin círculo: sin casos."
+  ) +
+  tema_mapa +
+  theme(
+    legend.position        = "inside",       # la referencia va dentro del área del mapa
+    legend.position.inside = c(0.85, 0.15)   # x e y entre 0 y 1: abajo a la derecha, donde hay espacio vacío
+  )
+
+# 🌎🌎🌎 MAPA para INFORME 🌎🌎🌎
+mapa_vih_embarazadas_casos
+
+
+
+## 5.3 Transmisión congénita por región sanitaria (S1 y C5) ------------------------
 # ▶ mapa_sifilis_congenita_region, mapa_chagas_congenito_region
 #
 # Por departamento hay muy pocos casos (S1) o muy pocos niños en el
@@ -541,6 +596,8 @@ mapa_sifilis_congenita_casos <- ggplot() +
 
 # 🌎🌎🌎 MAPA para INFORME 🌎🌎🌎
 mapa_sifilis_congenita_casos
+
+
 
 
 ## 5.4 Mapa interactivo (S6 y C2) ----------------------------------------------------
@@ -701,7 +758,9 @@ mapa_sifilis_embarazadas_trimestre
 # prevalencia con polígonos pintados, porque los nacidos vivos son anuales.
 
 
-
+#####
+# ARMAR  VIH CON PUNTOS EN EMBARAZADAS ####
+####
 
 # =============================================================================
 # RESUMEN
