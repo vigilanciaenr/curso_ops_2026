@@ -1,0 +1,235 @@
+/* =====================================================================
+   estilos.css — hoja de estilos del informe
+   ---------------------------------------------------------------------
+   Se conecta desde el YAML del .qmd con:   css: estilos.css
+   Tiene que estar en la misma carpeta que el .qmd.
+
+   Cómo se lee una regla de CSS:
+       selector { propiedad: valor; }
+   - El selector dice A QUÉ se aplica: h1 (títulos de nivel 1), body
+     (toda la página), .destacado (lo que tenga la clase "destacado").
+   - Las clases propias empiezan con punto. En el .qmd se usan así:
+       ::: {.mi-clase}  bloque  :::      o      [texto]{.mi-clase}
+   - Lo que está entre barra-asterisco y asterisco-barra es un comentario.
+   ===================================================================== */
+
+
+/* ---------------------------------------------------------------------
+   1. COLORES DEL INFORME
+   Se definen una sola vez como variables y se usan con var(--nombre).
+   Para cambiar la paleta de todo el informe, cambiá solo estos valores.
+   --------------------------------------------------------------------- */
+:root {
+  --color-principal:  #2C3E4C;   /* azul oscuro: títulos, banner */
+  --color-acento:     #1888d4;   /* azul: enlaces, bordes */
+  --color-suave:      #A4D6D6;   /* celeste: fondos de recuadros */
+  --color-fondo:      #fbfaf7;   /* fondo general de la página */
+  --color-texto:      #333333;
+  --color-alerta:     #c0392b;   /* rojo: semáforo, avisos */
+  --color-ok:         #2e8b57;   /* verde: semáforo */
+}
+
+
+/* ---------------------------------------------------------------------
+   2. PÁGINA Y TIPOGRAFÍA
+   --------------------------------------------------------------------- */
+body {
+  background-color: var(--color-fondo);   /* fondo de toda la página */
+  color: var(--color-texto);
+  font-size: 17px;                        /* tamaño de letra base */
+  line-height: 1.6;                       /* espacio entre renglones */
+  /* Para usar una imagen de fondo en toda la página, descomentá:
+  background-image: url("imagenes/fondo_pagina.png");
+  background-size: cover;
+  background-attachment: fixed;            la imagen no se mueve al bajar
+  */
+}
+
+/* Títulos: h1 es #, h2 es ##, h3 es ### */
+h1, h2, h3 {
+  color: var(--color-principal);
+}
+
+h1 {
+  border-bottom: 3px solid var(--color-acento);  /* línea debajo de cada # */
+  padding-bottom: 6px;
+  margin-top: 2.5rem;
+}
+
+h2 {
+  border-left: 5px solid var(--color-suave);      /* barrita a la izquierda de cada ## */
+  padding-left: 10px;
+}
+
+a {
+  color: var(--color-acento);                     /* color de los enlaces */
+}
+
+/* El título del índice ("Contenido") también es un h2: le sacamos la barrita */
+#TOC h2 {
+  border-left: none;
+  padding-left: 0;
+}
+
+/* Color del resaltador: [texto]{.mark} */
+mark, .mark {
+  background-color: #fff3a3;
+}
+
+
+/* ---------------------------------------------------------------------
+   3. BANNER DEL TÍTULO
+   El banner se activa en el YAML con title-block-banner. Acá se ajusta.
+   --------------------------------------------------------------------- */
+.quarto-title-banner {
+  padding-top: 2rem;
+  padding-bottom: 2rem;
+}
+
+
+/* ---------------------------------------------------------------------
+   4. CLASES PROPIAS PARA TEXTO
+   Uso:  [texto]{.destacado}
+   --------------------------------------------------------------------- */
+.destacado {
+  background-color: #fff3cd;        /* fondo amarillo, como un resaltador */
+  padding: 0 4px;
+  border-radius: 3px;
+}
+
+.texto-chico {
+  font-size: 0.85em;                /* em = relativo a la letra que lo rodea */
+  color: #666666;
+}
+
+.texto-grande {
+  font-size: 1.4em;
+  font-weight: bold;
+  color: var(--color-principal);
+}
+
+.rojo  { color: var(--color-alerta); font-weight: bold; }
+.verde { color: var(--color-ok);     font-weight: bold; }
+
+/* Etiquetas de semáforo: [Cumple]{.etiqueta-verde} */
+.etiqueta-verde, .etiqueta-amarilla, .etiqueta-roja {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: 12px;               /* bordes bien redondeados: forma de "píldora" */
+  font-size: 0.85em;
+  font-weight: bold;
+  color: white;
+}
+.etiqueta-verde    { background-color: var(--color-ok); }
+.etiqueta-amarilla { background-color: #e0a800; }
+.etiqueta-roja     { background-color: var(--color-alerta); }
+
+
+/* ---------------------------------------------------------------------
+   5. CLASES PROPIAS PARA BLOQUES
+   Uso:  ::: {.fondo-suave}
+         contenido
+         :::
+   --------------------------------------------------------------------- */
+
+/* Bloque con fondo de color */
+.fondo-suave {
+  background-color: #eff0e8;
+  padding: 20px 25px;
+  border-radius: 10px;
+  margin: 20px 0;
+}
+
+/* Bloque con imagen de fondo y texto encima */
+.fondo-imagen {
+  background-image: url("imagenes/fondo_seccion.jpg");  /* ruta a tu imagen */
+  background-size: cover;            /* la imagen cubre todo el bloque */
+  background-position: center;
+  background-color: var(--color-principal); /* color de reserva si no hay imagen */
+  color: white;
+  padding: 50px 30px;
+  border-radius: 10px;
+  text-align: center;
+  margin: 20px 0;
+}
+.fondo-imagen h2, .fondo-imagen h3, .fondo-imagen p {
+  color: white;                      /* el texto adentro también va en blanco */
+  border: none;
+}
+.fondo-imagen code {
+  background-color: rgba(255, 255, 255, 0.2);  /* blanco semitransparente */
+  color: white;
+}
+
+/* Recuadro para un número grande (indicador) */
+.caja-indicador {
+  background-color: var(--color-suave);
+  border-radius: 10px;
+  padding: 15px;
+  text-align: center;
+  margin: 10px 0;
+}
+.caja-indicador .numero {           /* el span con clase .numero DENTRO de la caja */
+  display: block;
+  font-size: 2.6em;
+  font-weight: bold;
+  color: var(--color-principal);
+  line-height: 1.1;
+}
+
+/* Nota lateral con borde, para usar dentro de .column-margin */
+.nota-lateral {
+  border-left: 3px solid var(--color-acento);
+  padding-left: 10px;
+  font-size: 0.9em;
+  color: #555555;
+}
+
+/* Pie de página del informe */
+.pie {
+  margin-top: 4rem;
+  padding: 20px;
+  border-top: 2px solid var(--color-suave);
+  text-align: center;
+  font-size: 0.85em;
+  color: #777777;
+}
+
+
+/* ---------------------------------------------------------------------
+   6. AJUSTES DE ELEMENTOS DE QUARTO
+   --------------------------------------------------------------------- */
+
+/* Índice lateral (toc): resalta en negrita la sección donde estás */
+#TOC .nav-link.active {
+  font-weight: bold;
+  color: var(--color-acento);
+}
+
+/* Epígrafes de figuras y títulos de tablas */
+figcaption, caption {
+  font-style: italic;
+  color: #666666;
+}
+
+/* Tablas de Markdown y de knitr::kable() */
+table thead th {
+  background-color: var(--color-principal);
+  color: white;
+}
+
+/* Imágenes con bordes redondeados y sombra suave */
+.imagen-redonda img, img.imagen-redonda {
+  border-radius: 12px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+}
+
+
+/* ---------------------------------------------------------------------
+   7. AL IMPRIMIR O GUARDAR COMO PDF DESDE EL NAVEGADOR
+   Lo que va adentro de @media print solo se aplica al imprimir.
+   --------------------------------------------------------------------- */
+@media print {
+  body { background: white; }        /* sin fondo de color en papel */
+  .no-imprimir { display: none; }    /* oculta lo que tenga esta clase (ej. botones) */
+}

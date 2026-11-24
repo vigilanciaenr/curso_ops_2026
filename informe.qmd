@@ -1,0 +1,913 @@
+---
+# =====================================================================
+# PARTE 1: ENCABEZADO YAML
+# Todo lo que está entre las dos líneas "---" configura el documento.
+# Las líneas con # son comentarios y Quarto las ignora.
+# La sangría importa: cada nivel lleva 2 espacios (nunca tabulación).
+# 👉 = algo que tenés que editar
+# =====================================================================
+
+# --- Datos del documento ---------------------------------------------
+title: "Informe de situación ETMI Plus"            # 👉
+subtitle: "Provincia de `r params$provincia` — `r params$anio`"  # código de R dentro del YAML
+author:
+  - name: "Dirección de Epidemiología"             # 👉
+    affiliation: "Ministerio de Salud"             # 👉
+date: today                                        # fecha del día en que se renderiza
+date-format: "D [de] MMMM [de] YYYY"               # 13 de noviembre de 2026
+abstract: |
+  Resumen del informe. Aparece debajo del título, separado del cuerpo.
+  La barra | permite escribir varios renglones.
+lang: es                                           # "Figura", "Tabla", "Índice" en español
+
+# --- Parámetros: variables que se usan en todo el informe -------------
+# Se llaman con params$provincia dentro del código y del texto.
+# Se pueden cambiar al renderizar, sin tocar el archivo:
+#   quarto render informe.qmd -P provincia:"San Juan" -P anio:2024
+params:
+  provincia: "Mendoza"                             # 👉
+  anio: 2025                                       # 👉
+
+# --- Formato de salida -------------------------------------------------
+format:
+  html:
+    # Apariencia
+    theme: cosmo                 # tema base: flatly, litera, minty, lux, journal, sandstone...
+    css: estilos.css             # TU hoja de estilos: pisa lo que haga falta del tema
+    title-block-banner: "#2C3E4C"      # banner de color detrás del título
+    # title-block-banner: imagenes/banner.jpg   # o una imagen de fondo para el título
+    title-block-banner-color: white    # color del texto del banner
+    page-layout: article         # article (normal) | full (usa todo el ancho)
+    grid:                        # anchos de las tres columnas de la página
+      sidebar-width: 250px       # columna izquierda (índice)
+      body-width: 850px          # columna central (texto)
+      margin-width: 300px        # columna derecha (margen, notas al costado)
+    # Índice
+    toc: true
+    toc-location: left           # left | right | body
+    toc-depth: 3
+    toc-title: "Contenido"
+    number-sections: true        # 1, 1.1, 1.2...
+    # Texto al costado
+    reference-location: margin   # las notas al pie aparecen en el margen, al lado del texto
+    citation-location: margin    # lo mismo para las citas bibliográficas
+    # Figuras y tablas
+    fig-cap-location: bottom     # bottom | top | margin
+    tbl-cap-location: top
+    fig-align: center
+    lightbox: true               # clic en una imagen = se agranda
+    # Código
+    code-fold: true              # código plegado, con botón para abrirlo
+    code-summary: "Ver código"
+    code-tools: true
+    # Otros
+    link-external-newwindow: true # los enlaces externos se abren en otra pestaña
+    smooth-scroll: true
+    embed-resources: true        # todo queda dentro de un solo .html
+  # Para exportar también a Word o PDF, descomentá (ver sección 13):
+  # docx: default
+  # pdf: default
+
+# bibliography: referencias.bib  # 👉 archivo de bibliografía (ver sección 11)
+
+# --- Ejecución del código ----------------------------------------------
+execute:
+  echo: true      # muestra el código. 👉 Para el informe final: false
+  warning: false  # oculta advertencias de R
+  message: false  # oculta mensajes de carga de paquetes
+  error: true     # si un chunk falla, muestra el error y sigue. 👉 Al terminar: false
+---
+
+```{=html}
+<!-- =====================================================================
+PARTE 2: EL TEXTO (Markdown) es todo lo que está fuera de los chunks.
+PARTE 3: LOS CHUNKS son los bloques ```{r} ... ```
+Esto es un comentario HTML: no aparece en el informe. Sirve para dejarte
+notas en el archivo.
+====================================================================== -->
+```
+
+```{r}
+#| label: setup
+#| include: false
+
+# include: false → se ejecuta, pero no se ve ni el código ni el resultado.
+
+# --- Paquetes ----------------------------------------------------------
+library(dplyr)
+library(ggplot2)
+library(plotly)   # ggplotly(): vuelve interactivo un ggplot
+library(gt)       # tablas con estilo
+library(DT)       # tablas interactivas
+library(leaflet)  # mapas interactivos
+library(sf)       # mapas con ggplot2
+
+# --- Traer tus productos (elegí UNA opción y descomentala) -------------
+
+# OPCIÓN 1: correr tus scripts. Crean los objetos de nuevo en cada render.
+# source("scripts/01_config.R")
+# source("scripts/02_funciones.R")
+# source("scripts/03_indicadores.R")
+# source("scripts/04_graficos.R")
+ source("mapas/mapas.R")
+
+# OPCIÓN 2: leer productos ya guardados. En tus scripts, después de cada
+# producto marcado "para INFORME", guardalo con:
+#   saveRDS(nombre_objeto, "productos/nombre_objeto.rds")
+# y acá leelo con readRDS(). Es más rápido: no vuelve a correr el análisis.
+# mi_grafico_1    <- readRDS("productos/mi_grafico_1.rds")
+# mi_mapa_leaflet <- readRDS("productos/mi_mapa_leaflet.rds")
+
+# --- Índice de los objetos que usa este informe ------------------------
+# 👉 Reemplazá cada nombre por el de tu objeto (Ctrl + F en RStudio,
+#    "Reemplazar todo"). Lo que dice entre paréntesis es qué tipo de objeto va.
+#
+#   mi_grafico_1      (ggplot)
+#   mi_grafico_2      (ggplot)
+#   mi_grafico_ch     (ggplot de Chagas)
+#   mi_grafico_sf     (ggplot de sífilis)
+#   mi_grafico_vih    (ggplot de VIH)
+#   mi_tabla_1        (data frame)
+#   mi_tabla_gt       (tabla hecha con gt)
+#   mi_mapa_leaflet   (mapa de leaflet)
+#   mi_mapa_ggplot    (mapa de ggplot2 + sf)
+#   mi_valor_1        (un número: para escribirlo dentro del texto)
+#   mi_valor_2        (un número)
+
+
+
+
+# --- Valores para escribir dentro del texto -----------------------------
+# Conviene calcularlos acá, con nombre, y después solo llamarlos en el texto.
+# 👉 Ejemplos de cómo sacarlos de tus tablas:
+# mi_valor_1 <- nrow(tu_tabla_por_caso)                  # cantidad de filas
+# mi_valor_2 <- round(tu_tabla$cobertura[1], 1)          # un valor de una columna
+# mi_valor_2 <- tu_tabla |> filter(evento == "Chagas") |> pull(cobertura)
+```
+
+# Variables dentro del texto {#sec-variables}
+
+## Código de R en una oración
+
+`r 2+2`
+
+```{r}
+
+mi_valor_1 <- 7
+mi_valor_2 <- 18
+```
+
+Se escribe una comilla invertida, la letra `r`, un espacio, el código y otra comilla invertida. En el informe se ve **el resultado**, no el código. Si cambian los datos, el texto se actualiza al volver a renderizar.
+
+| Lo que escribís | Lo que se ve |
+|----|----|
+| `` `r knitr::inline_expr("params$provincia")` `` | `r params$provincia` |
+| `` `r knitr::inline_expr("params$anio")` `` | `r params$anio` |
+| `` `r knitr::inline_expr("mi_valor_1")` `` | el número guardado en `mi_valor_1` |
+| `` `r knitr::inline_expr("2 + 2")` `` | `r 2 + 2` |
+
+: Código de R dentro del texto
+
+Una oración armada así:
+
+> Durante `r params$anio` se notificaron **`r mi_valor_1`** casos en la provincia de `r params$provincia`, con una cobertura de **`r mi_valor_2` %**.
+
+## Dar formato al número
+
+`format()` cambia cómo se escribe un número sin cambiar su valor:
+
+- `` `r knitr::inline_expr('format(mi_valor_1, big.mark = ".")')` `` → punto de miles: 12.345
+- `` `r knitr::inline_expr('format(mi_valor_2, decimal.mark = ",")')` `` → coma decimal: 89,8
+- `` `r knitr::inline_expr('round(mi_valor_2, 1)')` `` → redondeo a 1 decimal
+
+## Variables del encabezado con `meta`
+
+Lo que está en el YAML también se puede escribir en el texto con el shortcode `meta`, sin usar R:
+
+- `{{{< meta title >}}}` → {{< meta title >}}
+- `{{{< meta params.provincia >}}}` → {{< meta params.provincia >}}
+
+# Formato del texto {#sec-texto}
+
+## Lo básico
+
+| Lo que escribís                | Lo que se ve                 |
+|--------------------------------|------------------------------|
+| `**negrita**`                  | **negrita**                  |
+| `*cursiva*`                    | *cursiva*                    |
+| `***negrita y cursiva***`      | ***negrita y cursiva***      |
+| `~~tachado~~`                  | ~~tachado~~                  |
+| `` `código` ``                 | `código`                     |
+| `H~2~O` · `m^2^`               | H~2~O · m^2^                 |
+| `[enlace](https://quarto.org)` | [enlace](https://quarto.org) |
+| `<https://quarto.org>`         | <https://quarto.org>         |
+
+: Formato básico
+
+## Resaltar, subrayar, colorear
+
+Con corchetes y llaves, `[texto]{...}`, se le aplica un estilo a una parte del texto:
+
+| Lo que escribís | Lo que se ve |
+|----|----|
+| `[texto]{.mark}` | [texto resaltado]{.mark} |
+| `[texto]{.underline}` | [texto subrayado]{.underline} |
+| `[texto]{.smallcaps}` | [Versalitas]{.smallcaps} |
+| `[texto]{style="color: #c0392b;"}` | [texto en rojo]{style="color: #c0392b;"} |
+| `[texto]{style="font-size: 1.5em;"}` | [texto más grande]{style="font-size: 1.5em;"} |
+| `[texto]{.destacado}` | [clase propia del CSS]{.destacado} |
+| `[texto]{.texto-chico}` | [clase propia del CSS]{.texto-chico} |
+| `[No cumple]{.rojo}` · `[Cumple]{.verde}` | [No cumple]{.rojo} · [Cumple]{.verde} |
+| `[Verde]{.etiqueta-verde}` | [Verde]{.etiqueta-verde} |
+| `[Amarillo]{.etiqueta-amarilla}` | [Amarillo]{.etiqueta-amarilla} |
+| `[Rojo]{.etiqueta-roja}` | [Rojo]{.etiqueta-roja} |
+
+: Estilos sobre una parte del texto
+
+Todas las clases que no son `.mark`, `.underline` o `.smallcaps` las definís vos en `estilos.css`: ahí podés cambiarles el color o crear otras nuevas. Las etiquetas sirven, por ejemplo, para el semáforo de un indicador dentro del texto.
+
+## Alinear y dar tamaño a un párrafo
+
+::: {style="text-align: center;"}
+Este párrafo está centrado: `::: {style="text-align: center;"}`
+:::
+
+::: {style="text-align: right;"}
+Este, alineado a la derecha.
+:::
+
+::: lead
+Con la clase `.lead` el párrafo sale más grande: sirve para una frase de apertura.
+:::
+
+::: {style="color: #888888; font-size: 0.9em;"}
+Y con `style` se le cambia el color y el tamaño a todo el párrafo: `::: {style="color: #888888; font-size: 0.9em;"}`
+:::
+
+## Listas
+
+- Viñeta
+- Otra viñeta
+  - Subviñeta (dos espacios adelante)
+
+1.  Numerada
+2.  Numerada
+
+- [x] Lista de tareas: hecho
+- [ ] Lista de tareas: pendiente
+
+Término
+
+: Lista de definiciones. El término va en un renglón y la definición en el siguiente, empezando con dos puntos.
+
+## Citas, renglones y separadores
+
+> Cita o texto destacado. Empieza con `>`.
+
+| Con la barra vertical al principio
+| se respetan los saltos de renglón
+| tal como están escritos.
+
+Para forzar un salto de renglón dentro de un párrafo, se terminan con barra invertida\
+el renglón y se sigue en el siguiente.
+
+Una línea horizontal se hace con tres asteriscos:
+
+------------------------------------------------------------------------
+
+<br>
+
+Con `<br>` se deja un renglón en blanco extra, como en tu presentación.
+
+## Fórmulas
+
+En la línea: $n / N \times 100$. En bloque y numerada para citarla, con `{#eq-cobertura}`:
+
+$$
+\text{Cobertura} = \frac{n}{N} \times 100
+$$ {#eq-cobertura}
+
+Y se cita: ver @eq-cobertura.
+
+## Títulos sin número o fuera del índice {.unnumbered}
+
+Con `{.unnumbered}` al final del título, no lleva número. Con `{.unlisted}` no aparece en el índice. Se pueden combinar: `{.unnumbered .unlisted}`.
+
+# Texto al lado del texto principal {#sec-margen}
+
+La página tiene tres columnas: el índice a la izquierda, el texto en el centro y **el margen a la derecha**. Todo lo que se manda al margen queda al lado del párrafo donde se escribió. Su ancho se define en el YAML, en `grid: margin-width`.
+
+## Bloque en el margen
+
+::: column-margin
+Este texto está en el margen. Se escribe entre `::: {.column-margin}` y `:::`, **justo antes** del párrafo al que acompaña.
+:::
+
+Este es el párrafo principal. El bloque de la derecha quedó a su altura porque está escrito inmediatamente antes. Sirve para aclaraciones, definiciones, fuentes o un dato clave que acompaña lo que se lee.
+
+## Nota lateral con estilo propio
+
+:::: column-margin
+::: nota-lateral
+**Fuente:** SNVS 2.0. Clase `.nota-lateral` del CSS, adentro de `.column-margin`.
+:::
+::::
+
+Se pueden anidar bloques: un `.column-margin` que adentro tiene un bloque con una clase propia. Los bloques que contienen otros bloques se cierran en orden, cada `:::` cierra el último que se abrió.
+
+## Texto en el margen dentro de una oración
+
+Con `[texto]{.aside}` se manda una parte del texto al margen sin cortar el párrafo[Esto es un `.aside`: sale de la oración y va al margen.]{.aside}, y la oración sigue normalmente.
+
+## Notas al pie en el margen
+
+Como en el YAML está `reference-location: margin`, las notas al pie no van al final: aparecen al costado[^1]. Se escriben igual que siempre.
+
+[^1]: Esta nota al pie aparece en el margen, numerada, a la altura de la llamada. Con `reference-location: document` volverían al final.
+
+## Recuadros de aviso en el margen
+
+::: {.callout-tip .column-margin}
+## Para recordar
+
+Un callout también puede ir al margen: se le agrega `.column-margin`.
+:::
+
+Las cajas de aviso (ver @sec-callouts) aceptan la clase `.column-margin` y quedan al lado del texto en lugar de cortarlo.
+
+## Gráficos y tablas en el margen
+
+Con `#| column: margin` en un chunk, el resultado va al margen. Ideal para un gráfico chico o una tabla de pocas filas que acompaña al texto:
+
+```{r}
+#| column: margin
+#| fig-height: 4
+
+graf_chagas_emb_casos_mes   # 👉
+```
+
+Y en sentido contrario, para que algo ocupe **más** ancho que el texto:
+
+| Opción del chunk          | Ancho                           |
+|---------------------------|---------------------------------|
+| `#| column: body`         | el del texto (por defecto)      |
+| `#| column: body-outset`  | un poco más que el texto        |
+| `#| column: page`         | texto + margen                  |
+| `#| column: screen-inset` | casi toda la pantalla           |
+| `#| column: screen`       | toda la pantalla, borde a borde |
+| `#| column: margin`       | solo el margen                  |
+
+: Anchos disponibles
+
+Lo mismo sirve para bloques de texto: `::: {.column-page}`, `::: {.column-screen}`, etc.
+
+## Dos columnas dentro del cuerpo
+
+:::::: columns
+::: {.column width="60%"}
+**Columna izquierda.** Las columnas se arman con un bloque `.columns` (cuatro `:`) que contiene un bloque `.column` por columna (tres `:`). Los anchos suman 100 %.
+:::
+
+::: {.column width="5%"}
+<!-- columna vacía: hace de separación -->
+:::
+
+::: {.column width="35%"}
+**Columna derecha.** Adentro de una columna puede ir texto, una imagen o un chunk con un gráfico.
+:::
+::::::
+
+# Gráficos {#sec-graficos}
+
+## Llamar un gráfico
+
+Basta con escribir el nombre del objeto en un chunk. Las opciones con `#|` controlan cómo se muestra:
+
+```{r}
+#| label: fig-grafico-1
+#| fig-cap: "Epígrafe del gráfico"
+#| fig-alt: "Descripción del gráfico para lectores de pantalla"
+#| fig-width: 8
+#| fig-height: 4.5
+#| fig-align: center
+
+graf_sifilis_cg_tasa_depto   # 👉
+```
+
+Como tiene `label: fig-grafico-1`, se cita con `@fig-grafico-1`: @fig-grafico-1.
+
+| Opción | Qué hace |
+|----|----|
+| `#| label: fig-nombre` | etiqueta para citarlo; tiene que empezar con `fig-` |
+| `#| fig-cap: "..."` | epígrafe |
+| `#| fig-alt: "..."` | texto alternativo (accesibilidad) |
+| `#| fig-width: 8` · `#| fig-height: 4` | tamaño en pulgadas con que se dibuja |
+| `#| out-width: "70%"` | ancho con que se muestra en la página |
+| `#| fig-align: center` | left · center · right |
+| `#| fig-dpi: 150` | resolución |
+| `#| cap-location: margin` | el epígrafe va al margen |
+
+: Opciones de las figuras
+
+## Epígrafe al costado
+
+```{r}
+#| label: fig-grafico-epigrafe-margen
+#| fig-cap: "Con cap-location: margin el epígrafe se lee al lado del gráfico."
+#| cap-location: margin
+
+graf_chagas_emb_prev_depto   # 👉
+```
+
+## Versión interactiva
+
+`ggplotly()` toma cualquier ggplot y le agrega valores al pasar el mouse, zoom y leyenda clickeable. Solo en HTML.
+
+```{r}
+#| label: fig-interactivo
+#| fig-cap: "Versión interactiva"
+
+ggplotly(graf_chagas_cg_casos_mes)   # 👉
+```
+
+## Varios gráficos en una grilla
+
+`layout-ncol: 2` acomoda en dos columnas todo lo que produce el chunk. `fig-subcap` pone un subtítulo a cada uno: (a), (b).
+
+```{r}
+#| label: fig-grilla
+#| fig-cap: "Dos gráficos lado a lado"
+#| fig-subcap:
+#|   - "Primer gráfico"
+#|   - "Segundo gráfico"
+#| layout-ncol: 2
+
+graf_chagas_cg_casos_mes   # 👉
+graf_sifilis_cg_casos_mes   # 👉
+```
+
+Con `layout` se arman grillas desparejas. Cada `[...]` es una fila y los números son los anchos relativos:
+
+```{r}
+#| label: fig-layout
+#| fig-cap: "Grilla con layout: dos arriba, uno abajo"
+#| layout: [[50, 50], [100]]
+
+graf_sifilis_emb_prev_depto    # 👉
+graf_sifilis_emb_casos_mes    # 👉
+graf_todos_cg_casos_acum_mes   # 👉
+```
+
+## Pestañas: un gráfico por evento
+
+Cada `##` dentro del bloque `.panel-tabset` es una pestaña.
+
+::: panel-tabset
+## Chagas
+
+```{r}
+graf_chagas_emb_prev_depto   # 👉
+```
+
+## Sífilis
+
+```{r}
+graf_chagas_emb_casos_mes   # 👉
+```
+
+## VIH
+
+```{r}
+graf_vih_emb_casos_mes  # 👉
+```
+:::
+
+## Gráfico con texto al costado, dentro del cuerpo
+
+::::: columns
+::: {.column width="65%"}
+```{r}
+#| fig-height: 4.5
+graf_chagas_emb_casos_mes   # 👉
+```
+:::
+
+::: {.column width="35%"}
+**Lectura del gráfico**
+
+Acá va la interpretación. Puede llevar valores de R: en `r params$anio`, el valor fue `r mi_valor_2` %.
+:::
+:::::
+
+# Tablas {#sec-tablas}
+
+## Tabla con estilo (`gt`)
+
+Si ya armaste la tabla con `gt` en tu script, solo se la llama:
+
+```{r}
+#| label: tbl-gt
+#| tbl-cap: "Título de la tabla"
+
+tabla_1_ch   # 👉
+```
+
+## Tabla simple a partir de un data frame (`kable`)
+
+```{r}
+#| label: tbl-kable
+#| tbl-cap: "Tabla simple"
+
+knitr::kable(
+  clas_sf_cg,                                           # 👉
+  format.args = list(big.mark = ".", decimal.mark = ",") # punto de miles y coma decimal
+)
+# Para cambiar los nombres de las columnas que se ven:
+#   col.names = c("Evento", "n", "N", "Cobertura (%)")
+```
+
+## Tabla interactiva (`DT`)
+
+```{r}
+#| label: tbl-dt
+#| tbl-cap: "Tabla interactiva: buscador, orden y filtros"
+
+datatable(
+  clas_ch_emb,                 # 👉
+  filter   = "top",           # un filtro arriba de cada columna
+  rownames = FALSE,           # sin números de fila
+  options  = list(
+    pageLength = 10,          # filas por página
+    language = list(          # textos de la tabla en español
+      search     = "Buscar:",
+      lengthMenu = "Mostrar _MENU_ filas",
+      info       = "Filas _START_ a _END_ de _TOTAL_",
+      paginate   = list(previous = "Anterior", `next` = "Siguiente")
+    )
+  )
+)
+```
+
+## Tabla escrita a mano
+
+Las tablas de Markdown se escriben con `|` y guiones. Los dos puntos en la fila de guiones alinean la columna:
+
+| Izquierda | Centro | Derecha |
+|:----------|:------:|--------:|
+| texto     | texto  |   1.234 |
+| texto     | texto  |      56 |
+
+: Título debajo, después de dos puntos, con `{#tbl-nombre}` para citarla
+
+# Mapas {#sec-mapas}
+
+## Mapa interactivo (`leaflet`)
+
+```{r}
+#| label: fig-mapa-leaflet
+#| fig-cap: "Mapa interactivo"
+#| column: page          # más ancho que el texto
+
+mapa_interactivo_prevalencias   # 👉
+```
+
+## Mapa estático (`ggplot2` + `sf`)
+
+```{r}
+#| label: fig-mapa-ggplot
+#| fig-cap: "Mapa estático"
+#| fig-width: 7
+#| fig-height: 8
+
+mapa_chagas_congenito_region   # 👉
+```
+
+## Mapa con datos clave al costado
+
+::::::: columns
+::: {.column width="70%"}
+```{r}
+#| fig-height: 7
+mapa_paso6   # 👉
+```
+:::
+
+::::: {.column width="30%"}
+::: caja-indicador
+Valor provincial [`r mi_valor_2` %]{.numero}
+:::
+
+::: caja-indicador
+Casos notificados [`r mi_valor_1`]{.numero}
+:::
+:::::
+:::::::
+
+# Imágenes {#sec-imagenes}
+
+Las imágenes se guardan en una carpeta (por ejemplo `imagenes/`) y se llaman con su ruta **relativa a la carpeta del .qmd**.
+
+## Imagen simple
+
+`![Epígrafe](imagenes/mi_imagen_1.png){#fig-imagen-1 width="60%"}`
+
+![Epígrafe de la imagen](imagenes/mi_imagen_1.png){#fig-imagen-1 width="60%"}
+
+## Opciones entre llaves
+
+| Opción | Qué hace |
+|----|----|
+| `width="50%"` · `width="300px"` | ancho |
+| `height="200px"` | alto |
+| `fig-align="center"` | alineación |
+| `fig-alt="..."` | texto alternativo |
+| `{#fig-nombre}` | etiqueta para citarla |
+| `.imagen-redonda` | clase propia del CSS: bordes redondeados y sombra |
+| `.lightbox` | se agranda al hacer clic (con `lightbox: true` ya lo hacen todas) |
+
+: Opciones de las imágenes
+
+## Imagen sin epígrafe, con enlace o con estilo
+
+Sin epígrafe (el texto entre corchetes vacío), con estilo propio:
+
+![](imagenes/mi_imagen_1.png){.imagen-redonda width="40%" fig-align="center"}
+
+Imagen que lleva a una página al hacer clic:
+
+[![](imagenes/logo.png){width="120px"}](https://www.paho.org)
+
+## Imágenes en grilla
+
+::: {layout-ncol="3"}
+![Primera](imagenes/mi_imagen_1.png){#fig-img-a}
+
+![Segunda](imagenes/mi_imagen_2.png){#fig-img-b}
+
+![Tercera](imagenes/mi_imagen_3.png){#fig-img-c}
+:::
+
+## Imagen en el margen
+
+::: column-margin
+![Imagen al costado del texto](imagenes/mi_imagen_1.png)
+:::
+
+Este párrafo tiene una imagen al lado, en el margen. Sirve para un logo, un mapa de ubicación chico o una foto que acompaña.
+
+## Imagen desde un chunk
+
+`knitr::include_graphics()` hace lo mismo desde R. Sirve cuando la ruta se arma con código o para usar las opciones de chunk:
+
+```{r}
+#| label: fig-include-graphics
+#| fig-cap: "Imagen insertada desde R"
+#| out-width: "60%"
+
+knitr::include_graphics("imagenes/mi_imagen_2.png")   # 👉
+```
+
+# Fondos {#sec-fondos}
+
+Hay cuatro niveles donde se puede poner un fondo:
+
+1.  **Toda la página**: en `estilos.css`, regla `body` → `background-color` o `background-image`.
+2.  **El título**: en el YAML, `title-block-banner` con un color o la ruta a una imagen.
+3.  **Un bloque**: con una clase del CSS (`.fondo-suave`, `.fondo-imagen`) o con `style` directo.
+4.  **Un recuadro chico**: con `style` dentro de un bloque.
+
+## Bloque con fondo de color (clase del CSS)
+
+::: fondo-suave
+### Bloque con fondo
+
+Todo lo que esté entre `::: {.fondo-suave}` y `:::` lleva el fondo definido en el CSS: texto, listas, gráficos.
+
+```{r}
+#| fig-height: 3.5
+graf_chagas_emb_prev_depto   # 👉
+```
+:::
+
+## Bloque con imagen de fondo (clase del CSS)
+
+::: fondo-imagen
+## Texto sobre una imagen {.unnumbered .unlisted}
+
+La imagen se define en `estilos.css`, en `.fondo-imagen`. Si no la encuentra, usa el color de reserva.
+:::
+
+## Fondo con `style` directo
+
+Cuando es una sola vez, no hace falta crear una clase: el estilo va en el bloque.
+
+::: {style="background-color: #fdf2e9; border: 2px dashed #e67e22; padding: 15px; border-radius: 8px;"}
+Fondo naranja claro con borde punteado.
+:::
+
+## Recuadros anidados (como en tu presentación)
+
+:::: {style="background-color: #A4D6D6; padding: 20px; border-radius: 10px;"}
+Recuadro exterior
+
+::: {style="background-color: #1888d4; color: white; padding: 20px; border-radius: 5px; margin-top: 10px; text-align: center;"}
+**Recuadro interior** · [`r mi_valor_1`]{style="font-size: 2em; font-weight: bold;"}
+:::
+::::
+
+## Fila de indicadores
+
+::::::::::: columns
+:::: {.column width="32%"}
+::: caja-indicador
+Indicador 1 [`r mi_valor_1`]{.numero}
+:::
+::::
+
+::: {.column width="2%"}
+:::
+
+:::: {.column width="32%"}
+::: caja-indicador
+Indicador 2 [`r mi_valor_2` %]{.numero}
+:::
+::::
+
+::: {.column width="2%"}
+:::
+
+:::: {.column width="32%"}
+::: {.caja-indicador style="background-color: #f8d7da;"}
+Indicador 3 [`r mi_valor_2` %]{.numero}
+:::
+::::
+:::::::::::
+
+La tercera caja usa la clase del CSS **y** un `style` que le cambia solo el color: el `style` pisa a la clase.
+
+# Cajas de aviso (callouts) {#sec-callouts}
+
+Hay cinco tipos:
+
+::: callout-note
+## Nota
+
+`callout-note`
+:::
+
+::: callout-tip
+## Consejo
+
+`callout-tip`
+:::
+
+::: callout-important
+## Importante
+
+`callout-important`
+:::
+
+::: callout-warning
+## Atención
+
+`callout-warning`
+:::
+
+::: callout-caution
+## Precaución
+
+`callout-caution`
+:::
+
+Y se pueden ajustar:
+
+::: {.callout-note collapse="true"}
+## Plegada: hacé clic para abrir
+
+`collapse="true"` la muestra cerrada. Para notas metodológicas largas.
+:::
+
+::: {.callout-warning appearance="simple"}
+## Apariencia simple
+
+`appearance="simple"`: sin franja de color en el título.
+:::
+
+::: {.callout-tip appearance="minimal"}
+`appearance="minimal"`: solo un borde, sin ícono ni título.
+:::
+
+::: {.callout-important icon="false"}
+## Sin ícono
+
+`icon="false"`
+:::
+
+::: {#tip-citable .callout-tip}
+## Callout citable
+
+Con una etiqueta que empieza con `tip-`, `nte-`, `wrn-`, `imp-` o `cau-` se puede citar: @tip-citable.
+:::
+
+# Otros elementos {#sec-otros}
+
+## Contenido desplegable
+
+<details>
+
+<summary>Hacé clic para ver el detalle</summary>
+
+Texto que queda oculto hasta que se despliega. Sirve para anexos o definiciones largas.
+
+</details>
+
+## Diagrama
+
+Quarto dibuja diagramas con Mermaid, sin R:
+
+```{mermaid}
+flowchart LR
+  A[Scripts de R] -->|saveRDS| B[(productos/)]
+  B -->|readRDS| C[informe.qmd]
+  C -->|Render| D[informe.html]
+```
+
+## Video
+
+`{{{< video ruta-o-enlace >}}}` inserta un video de YouTube, Vimeo o un archivo propio:
+
+```{=html}
+<!-- 👉 descomentá y poné tu enlace o archivo:
+{{< video https://www.youtube.com/embed/CODIGO >}}
+-->
+```
+
+## Botón para guardar como PDF
+
+```{=html}
+<button class="no-imprimir" onclick="window.print()"
+  style="padding: 6px 12px; background-color: #2C3E4C; color: white; border: none; border-radius: 5px;">
+  Imprimir o guardar como PDF
+</button>
+```
+
+El bloque ```` ```{=html} ```` pasa HTML tal cual. La clase `.no-imprimir` (del CSS) hace que el botón no salga en el PDF.
+
+## Incluir otro archivo
+
+Para partir un informe largo en varios archivos, se escribe en una línea sola (los archivos que se incluyen suelen empezar con `_`):
+
+``` markdown
+{{{< include _anexo_metodologico.qmd >}}}
+```
+
+## Salto de página
+
+Para Word y PDF, `{{{< pagebreak >}}}` fuerza una página nueva. En HTML no hace nada.
+
+# Referencias cruzadas {#sec-referencias}
+
+Todo lo que tiene etiqueta se cita con `@etiqueta`. Quarto escribe el número y el enlace solo.
+
+| Prefijo | Para qué | Dónde se pone | Ejemplo |
+|----|----|----|----|
+| `fig-` | gráficos, mapas, imágenes | `#| label:` o `{#fig-...}` | @fig-grafico-1 |
+| `tbl-` | tablas | `#| label:` o `{#tbl-...}` | @tbl-gt |
+| `sec-` | secciones | `{#sec-...}` en el título | @sec-margen |
+| `eq-` | fórmulas | `{#eq-...}` después de `$$` | @eq-cobertura |
+| `tip-` … | callouts | `{#tip-...}` en el bloque | @tip-citable |
+
+: Prefijos de las referencias
+
+Las etiquetas no llevan espacios ni tildes, y no se pueden repetir. Para escribir solo el número, sin la palabra: `[-@fig-grafico-1]`.
+
+# Bibliografía {#sec-bibliografia}
+
+1.  Se exporta la bibliografía desde Zotero como `.bib` y se guarda junto al `.qmd`.
+2.  En el YAML: `bibliography: referencias.bib`.
+3.  En el texto: `[@clave]` → (Autor, año); `@clave` → Autor (año); `[@clave, p. 12]` con página.
+4.  Con `citation-location: margin` las citas aparecen al costado. La lista completa va al final, o donde pongas `::: {#refs}` y `:::`.
+
+# Exportar {#sec-exportar}
+
+- **HTML**: con `embed-resources: true` queda todo en un archivo, interactivo, para mandar por mail.
+- **PDF desde el navegador**: con el botón de la @sec-otros, o *Imprimir → Guardar como PDF*.
+- **Word o PDF directo**: descomentá `docx:` o `pdf:` en el YAML. PDF necesita TinyTeX (`quarto install tinytex` en la Terminal). Lo interactivo (`ggplotly`, `datatable`, `leaflet`) no se exporta a esos formatos.
+- **Con otros parámetros**: `quarto render informe.qmd -P provincia:"San Juan"`.
+
+::: callout-note
+## Carpeta del proyecto
+
+```         
+mi_proyecto/
+├── informe.qmd
+├── estilos.css
+├── scripts/      ← config, funciones, indicadores, gráficos, mapas
+├── productos/    ← los .rds guardados con saveRDS()
+└── imagenes/     ← logos, fotos, fondos
+```
+:::
+
+::: pie
+Dirección de Epidemiología · Ministerio de Salud de `r params$provincia` · Informe generado el {{< meta date >}}
+:::
