@@ -6,3 +6,4 @@
 .quarto
 data/
 data_ign/
+"mapas/*.zip" 
