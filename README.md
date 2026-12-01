@@ -66,7 +66,7 @@ Están numerados para seguirlos en orden durante el curso. Muestran a mano lo qu
 | `1_Introducción al lenguaje R e importación de ...` | Primeros pasos en R e importación de las bases del SNVS 2.0. |
 | `02.1_limpieza_chagas.R` · `02.2_limpieza_sifilis.R` · `02.3_limpieza_vih.R` | Limpieza de cada base: nombres de columnas, fechas y completitud. |
 | `03.1_procesamiento_chagas.R` · `03.2_procesamiento_sifilis.R` · `03.3_procesamiento_vih.R` | Paso de la base multirregistro a una fila por caso y clasificación de los casos, evento por evento. |
-| `procesamiento_general.R` | ⚠️ *completar* |
+| `procesamiento_general.R` | Ejemplo de procesamiento de datos |
 | `vinculacion.R` | Ejercicio exploratorio: cuántas embarazadas notificadas se corresponden con los hijos/as notificados. No se usa en el informe. |
 
 ### Otros archivos
