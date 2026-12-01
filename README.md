@@ -20,53 +20,63 @@ También encontrarán los materiales `.qmd` de Quarto que utilizaremos hacia el 
 
 ## Estructura del repositorio y flujo de trabajo
 
-Los scripts están numerados para correrse en orden. Cada etapa toma lo que produjo la anterior:
+El repositorio está organizado en tres capas: **lo que se edita** (configuración), **lo que no se toca** (funciones) y **lo que se corre** (scripts de análisis). Así cada provincia puede adaptar el flujo a sus bases sin modificar las funciones.
 
 ```mermaid
-flowchart LR
-    A[1_Introducción e<br>importación] --> B[02.x Limpieza<br>por evento]
-    B --> C[03.x Procesamiento<br>por evento]
-    C --> D[procesamiento_general.R]
-    D --> E[vinculacion.R]
-    E --> F[indicadores.R]
-    F --> G[graficos.R]
-    G --> H[informe.qmd]
-    H --> I[informe.html]
+flowchart TD
+    CFG["⚙️ configuracion.R<br>diccionarios, columnas y criterios<br>(SE EDITA)"]
+    FUN["🧰 funciones/<br>multirregistro → una fila por caso<br>clasificación por evento<br>(NO SE TOCA)"]
+
+    A["1_Introducción<br>R e importación"] --> B["02.x Limpieza<br>por evento"]
+    B --> C["03.x Procesamiento<br>por evento"]
+    CFG -.source.-> C
+    FUN -.source.-> C
+    C --> V["vinculacion.R<br>embarazadas ↔ congénitos"]
+    V --> I["indicadores.R<br>indicadores ETMI-Plus"]
+    I --> G["graficos.R<br>ggplot2"]
+    I --> M["mapas/<br>mapas provinciales"]
+    G --> Q["informe.qmd → informe.html"]
+    M --> Q
 ```
 
-### Scripts
+### 1. Configuración y funciones
 
-| Archivo | Etapa | Qué hace |
-|---|---|---|
-| `1_Introducción al lenguaje R e importación de ...` | Introducción | Primeros pasos en R (objetos, funciones, paquetes) e importación de las bases del SNVS 2.0. |
-| `02.1_limpieza_chagas.R` | Limpieza | Depura la base de Chagas: nombres de variables, formatos de fecha, duplicados, valores faltantes e inconsistentes. |
-| `02.2_limpieza_sifilis.R` | Limpieza | Lo mismo para la base de sífilis. |
-| `02.3_limpieza_vih.R` | Limpieza | Lo mismo para la base de VIH. |
-| `03.1_procesamiento_chagas.R` | Procesamiento | Clasifica los casos de Chagas (crónico en embarazadas y agudo congénito) y arma las variables que piden los indicadores. |
-| `03.2_procesamiento_sifilis.R` | Procesamiento | Clasifica los casos de sífilis (en embarazadas y congénita) y arma sus variables. |
-| `03.3_procesamiento_vih.R` | Procesamiento | Clasifica los casos de VIH (en embarazo y expuesto perinatal) y arma sus variables. |
-| `procesamiento_general.R` | Integración | Junta las bases procesadas de los tres eventos en una estructura común. |
-| `vinculacion.R` | Integración | Vincula los registros de personas gestantes con los de sus hijos/as para seguir la transmisión maternoinfantil. |
-| `indicadores.R` | Análisis | Calcula los indicadores ETMI-Plus a partir de las bases integradas. |
-| `graficos.R` | Visualización | Arma los gráficos, tablas y mapas del informe. |
-
-### Reporte
-
-| Archivo | Qué es |
+| Archivo / carpeta | Qué es |
 |---|---|
-| `informe.qmd` | Documento Quarto que reúne textos, indicadores y gráficos, y se renderiza como informe automatizado. |
+| `configuracion_inicial/configuracion.R` ⚠️ | **El único archivo que se edita.** Tiene, para cada evento (Chagas `_ch`, sífilis `_sf`, VIH `_vih`): diccionarios de técnicas y de resultados, columnas que se usan (caso, muestra, prueba, resultado, salida), fecha de referencia para los indicadores y criterios de clasificación. Solo crea objetos: no toca ningún dato. |
+| `funciones/` | Funciones que se cargan con `source()` y **no se modifican**: `reordenar_por_caso()`, que pasa la base multirregistro del SNVS 2.0 (una fila por prueba) a **una fila por caso** y es la misma para los tres eventos, y las funciones de **clasificación**, una por evento porque cada uno tiene su propio criterio. |
+
+### 2. Scripts de trabajo (en orden)
+
+| Archivo | Qué hace |
+|---|---|
+| `1_Introducción al lenguaje R e importación de ...` | Primeros pasos en R e importación de las bases del SNVS 2.0. |
+| `02.1_limpieza_chagas.R` · `02.2_limpieza_sifilis.R` · `02.3_limpieza_vih.R` | Limpieza de cada base (nombres de columnas, fechas) y revisión de la completitud de las variables. |
+| `03.1_procesamiento_chagas.R` · `03.2_procesamiento_sifilis.R` · `03.3_procesamiento_vih.R` | Cargan la configuración y las funciones, pasan cada base a una fila por caso y clasifican los casos. Trabajan **en paralelo** la base de congénitos (`_cg`) y la de embarazadas (`_emb`), sin apilarlas. La clasificación queda en una tabla aparte. |
+| `procesamiento_general.R` ⚠️ | Plantilla del proyecto grupal: los participantes completan el código, aplican las funciones y editan los diccionarios para su provincia. |
+| `vinculacion.R` | Vincula los casos congénitos con las embarazadas a través del DNI del responsable a cargo, para seguir la transmisión maternoinfantil. |
+| `indicadores.R` | Calcula los indicadores ETMI-Plus de VIH, sífilis y Chagas (tasa de transmisión maternoinfantil, coberturas de tamizaje, prevalencias maternas) a partir de la tabla por caso y la clasificación. Incluye los umbrales de semaforización. |
+| `graficos.R` | Módulo de visualización con `ggplot2`: completitud de las bases, series temporales, comparación entre jurisdicciones y semaforización. Reutiliza lo calculado en `indicadores.R`. Los productos finales están marcados para encontrarlos fácil. |
+
+### 3. Mapas y reporte
+
+| Archivo / carpeta | Qué es |
+|---|---|
+| `mapas/` | Clase de mapas: indicadores por departamento y región sanitaria (ejemplo con Mendoza). |
+| `imagenes/` | Imágenes que usa el informe. |
+| `informe.qmd` | Documento Quarto que reúne los gráficos, mapas y tablas y, a la vez, muestra las partes y opciones de un archivo Quarto. |
 | `informe.html` | El informe ya renderizado. |
-| `estilos.css` | Hoja de estilos con el formato visual del informe HTML. |
+| `estilos.css` | Estilos visuales del informe HTML. |
+| `curso_ops_2026.Rproj` | Proyecto de RStudio: abrir el repositorio desde acá para que funcionen las rutas con `here()`. |
+| `.gitignore` | Deja afuera del repositorio las bases de datos, por confidencialidad. |
 
-### Carpetas y archivos de configuración
+### ¿Cómo adaptarlo a otra provincia?
 
-| Elemento | Qué contiene |
-|---|---|
-| `configuracion_inicial/` | Scripts de preparación del entorno, como la instalación y carga de paquetes. |
-| `funciones/` | Funciones propias que se reutilizan en distintos scripts. |
-| `imagenes/` | Logos e imágenes que se usan en el informe. |
-| `mapas/` | Archivos geográficos para hacer los mapas provinciales y departamentales. |
-| `curso_ops_2026.Rproj` | Archivo del proyecto de RStudio. Conviene abrir el repositorio desde acá para que las rutas relativas funcionen. |
-| `.gitignore` | Indica qué archivos no se suben al repositorio, como las bases de datos, por confidencialidad. |
+Casi todo se ajusta en `configuracion.R`:
 
-> **Nota:** muchos indicadores se adaptaron con fines pedagógicos según los datos disponibles. Lo importante es entender el flujo de trabajo (importar → limpiar → procesar → integrar → calcular → visualizar → reportar), para después adaptarlo a cada proyecto provincial.
+- **Técnicas o resultados con otro nombre:** se agregan al diccionario correspondiente. Lo de la izquierda tiene que coincidir exacto con la base.
+- **Columnas distintas:** se suman o se sacan de las listas `cols_caso_*`.
+- **Fecha de nacimiento (Chagas congénito):** si tu base la tiene, escribí el nombre de la columna en `col_fecha_nacimiento_ch`.
+- **Fecha para los indicadores:** se cambia en `col_fecha_ref_*`.
+
+> Muchos indicadores se adaptaron con fines pedagógicos según los datos disponibles. Lo importante es entender el flujo (importar → limpiar → una fila por caso → clasificar → vincular → calcular → visualizar → reportar) para después adaptarlo a cada proyecto provincial.
