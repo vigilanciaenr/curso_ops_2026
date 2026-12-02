@@ -160,7 +160,7 @@ mi_valor_2 <- 18
 Se escribe una comilla invertida, la letra `r`, un espacio, el código y otra comilla invertida. En el informe se ve **el resultado**, no el código. Si cambian los datos, el texto se actualiza al volver a renderizar.
 
 | Lo que escribís | Lo que se ve |
-|----|----|
+|------------------------------------|------------------------------------|
 | `` `r knitr::inline_expr("params$provincia")` `` | `r params$provincia` |
 | `` `r knitr::inline_expr("params$anio")` `` | `r params$anio` |
 | `` `r knitr::inline_expr("mi_valor_1")` `` | el número guardado en `mi_valor_1` |
@@ -179,13 +179,6 @@ Una oración armada así:
 - `` `r knitr::inline_expr('format(mi_valor_1, big.mark = ".")')` `` → punto de miles: 12.345
 - `` `r knitr::inline_expr('format(mi_valor_2, decimal.mark = ",")')` `` → coma decimal: 89,8
 - `` `r knitr::inline_expr('round(mi_valor_2, 1)')` `` → redondeo a 1 decimal
-
-## Variables del encabezado con `meta`
-
-Lo que está en el YAML también se puede escribir en el texto con el shortcode `meta`, sin usar R:
-
-- `{{{< meta title >}}}` → {{< meta title >}}
-- `{{{< meta params.provincia >}}}` → {{< meta params.provincia >}}
 
 # Formato del texto {#sec-texto}
 
@@ -209,7 +202,7 @@ Lo que está en el YAML también se puede escribir en el texto con el shortcode 
 Con corchetes y llaves, `[texto]{...}`, se le aplica un estilo a una parte del texto:
 
 | Lo que escribís | Lo que se ve |
-|----|----|
+|------------------------------------|------------------------------------|
 | `[texto]{.mark}` | [texto resaltado]{.mark} |
 | `[texto]{.underline}` | [texto subrayado]{.underline} |
 | `[texto]{.smallcaps}` | [Versalitas]{.smallcaps} |
@@ -397,7 +390,7 @@ graf_sifilis_cg_tasa_depto   # 👉
 Como tiene `label: fig-grafico-1`, se cita con `@fig-grafico-1`: @fig-grafico-1.
 
 | Opción | Qué hace |
-|----|----|
+|------------------------------------|------------------------------------|
 | `#| label: fig-nombre` | etiqueta para citarlo; tiene que empezar con `fig-` |
 | `#| fig-cap: "..."` | epígrafe |
 | `#| fig-alt: "..."` | texto alternativo (accesibilidad) |
@@ -417,17 +410,6 @@ Como tiene `label: fig-grafico-1`, se cita con `@fig-grafico-1`: @fig-grafico-1.
 #| cap-location: margin
 
 graf_chagas_emb_prev_depto   # 👉
-```
-
-## Versión interactiva
-
-`ggplotly()` toma cualquier ggplot y le agrega valores al pasar el mouse, zoom y leyenda clickeable. Solo en HTML.
-
-```{r}
-#| label: fig-interactivo
-#| fig-cap: "Versión interactiva"
-
-ggplotly(graf_chagas_cg_casos_mes)   # 👉
 ```
 
 ## Varios gráficos en una grilla
@@ -451,11 +433,16 @@ Con `layout` se arman grillas desparejas. Cada `[...]` es una fila y los número
 ```{r}
 #| label: fig-layout
 #| fig-cap: "Grilla con layout: dos arriba, uno abajo"
-#| layout: [[50, 50], [100]]
+#| layout: [[50, 50]]
 
 graf_sifilis_emb_prev_depto    # 👉
 graf_sifilis_emb_casos_mes    # 👉
-graf_todos_cg_casos_acum_mes   # 👉
+
+```
+
+```{r}
+
+graf_todos_cg_casos_acum_mes_interactivo   # 👉
 ```
 
 ## Pestañas: un gráfico por evento
@@ -512,20 +499,6 @@ Si ya armaste la tabla con `gt` en tu script, solo se la llama:
 tabla_1_ch   # 👉
 ```
 
-## Tabla simple a partir de un data frame (`kable`)
-
-```{r}
-#| label: tbl-kable
-#| tbl-cap: "Tabla simple"
-
-knitr::kable(
-  clas_sf_cg,                                           # 👉
-  format.args = list(big.mark = ".", decimal.mark = ",") # punto de miles y coma decimal
-)
-# Para cambiar los nombres de las columnas que se ven:
-#   col.names = c("Evento", "n", "N", "Cobertura (%)")
-```
-
 ## Tabla interactiva (`DT`)
 
 ```{r}
@@ -537,7 +510,7 @@ datatable(
   filter   = "top",           # un filtro arriba de cada columna
   rownames = FALSE,           # sin números de fila
   options  = list(
-    pageLength = 10,          # filas por página
+    pageLength = 5,          # filas por página
     language = list(          # textos de la tabla en español
       search     = "Buscar:",
       lengthMenu = "Mostrar _MENU_ filas",
@@ -616,7 +589,7 @@ Las imágenes se guardan en una carpeta (por ejemplo `imagenes/`) y se llaman co
 ## Opciones entre llaves
 
 | Opción | Qué hace |
-|----|----|
+|------------------------------------|------------------------------------|
 | `width="50%"` · `width="300px"` | ancho |
 | `height="200px"` | alto |
 | `fig-align="center"` | alineación |
@@ -676,26 +649,7 @@ Hay cuatro niveles donde se puede poner un fondo:
 3.  **Un bloque**: con una clase del CSS (`.fondo-suave`, `.fondo-imagen`) o con `style` directo.
 4.  **Un recuadro chico**: con `style` dentro de un bloque.
 
-## Bloque con fondo de color (clase del CSS)
-
-::: fondo-suave
-### Bloque con fondo
-
-Todo lo que esté entre `::: {.fondo-suave}` y `:::` lleva el fondo definido en el CSS: texto, listas, gráficos.
-
-```{r}
-#| fig-height: 3.5
-graf_chagas_emb_prev_depto   # 👉
-```
-:::
-
-## Bloque con imagen de fondo (clase del CSS)
-
-::: fondo-imagen
-## Texto sobre una imagen {.unnumbered .unlisted}
-
-La imagen se define en `estilos.css`, en `.fondo-imagen`. Si no la encuentra, usa el color de reserva.
-:::
+## 
 
 ## Fondo con `style` directo
 
@@ -704,16 +658,6 @@ Cuando es una sola vez, no hace falta crear una clase: el estilo va en el bloque
 ::: {style="background-color: #fdf2e9; border: 2px dashed #e67e22; padding: 15px; border-radius: 8px;"}
 Fondo naranja claro con borde punteado.
 :::
-
-## Recuadros anidados (como en tu presentación)
-
-:::: {style="background-color: #A4D6D6; padding: 20px; border-radius: 10px;"}
-Recuadro exterior
-
-::: {style="background-color: #1888d4; color: white; padding: 20px; border-radius: 5px; margin-top: 10px; text-align: center;"}
-**Recuadro interior** · [`r mi_valor_1`]{style="font-size: 2em; font-weight: bold;"}
-:::
-::::
 
 ## Fila de indicadores
 
@@ -821,17 +765,6 @@ Texto que queda oculto hasta que se despliega. Sirve para anexos o definiciones 
 
 </details>
 
-## Diagrama
-
-Quarto dibuja diagramas con Mermaid, sin R:
-
-```{mermaid}
-flowchart LR
-  A[Scripts de R] -->|saveRDS| B[(productos/)]
-  B -->|readRDS| C[informe.qmd]
-  C -->|Render| D[informe.html]
-```
-
 ## Video
 
 `{{{< video ruta-o-enlace >}}}` inserta un video de YouTube, Vimeo o un archivo propio:
@@ -870,7 +803,7 @@ Para Word y PDF, `{{{< pagebreak >}}}` fuerza una página nueva. En HTML no hace
 Todo lo que tiene etiqueta se cita con `@etiqueta`. Quarto escribe el número y el enlace solo.
 
 | Prefijo | Para qué | Dónde se pone | Ejemplo |
-|----|----|----|----|
+|------------------|------------------|------------------|------------------|
 | `fig-` | gráficos, mapas, imágenes | `#| label:` o `{#fig-...}` | @fig-grafico-1 |
 | `tbl-` | tablas | `#| label:` o `{#tbl-...}` | @tbl-gt |
 | `sec-` | secciones | `{#sec-...}` en el título | @sec-margen |
