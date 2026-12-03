@@ -105,10 +105,6 @@ library(sf)       # mapas con ggplot2
 # --- Traer tus productos (elegí UNA opción y descomentala) -------------
 
 # OPCIÓN 1: correr tus scripts. Crean los objetos de nuevo en cada render.
-# source("scripts/01_config.R")
-# source("scripts/02_funciones.R")
-# source("scripts/03_indicadores.R")
-# source("scripts/04_graficos.R")
  source("mapas/mapas.R")
 
 # OPCIÓN 2: leer productos ya guardados. En tus scripts, después de cada

@@ -171,9 +171,10 @@ clas_ch_cg <- clasificar_ch_cg(ChCongenito_caso,
                                estadio_confirmado = estadio_confirmado_ch,
                                estadio_descartado = estadio_descartado_ch,
                                meses_corte        = meses_corte_ch,
-                               col_nacimiento     = col_fecha_nacimiento_ch)
+                               col_nacimiento     = col_fecha_nacimiento_ch,
+                               cols_salida = cols_salida_ch)
 
-clas_ch_emb <- clasificar_ch_emb(ChEmbarazadas_caso, grupos = grupos_ch)
+clas_ch_emb <- clasificar_ch_emb(ChEmbarazadas_caso, grupos = grupos_ch, cols_salida = cols_salida_ch)
 
 
 
